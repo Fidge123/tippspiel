@@ -2,6 +2,7 @@ import { db } from '../db/kysely';
 import { season } from '../config';
 import {
   BASE_URL,
+  fetchEspn,
   findStat,
   getWinner,
   logoFile,
@@ -84,7 +85,7 @@ export async function importTeamsOfDivision(
   try {
     const responses = await Promise.all(
       division.teams.map((team) =>
-        fetch(`${BASE_URL}teams/${team.id}`).then((r) => r.json()),
+        fetchEspn(`teams/${team.id}`).then((r) => r.json()),
       ),
     );
 
