@@ -1,6 +1,5 @@
 import { env } from 'node:process';
 import { stringify } from 'node:querystring';
-import { siteUrl } from '../config';
 import { sendEmail } from '../email/send';
 import { loadHTML, loadTXT } from '../email/templates';
 import type { Competitors, Scoreboard, Team } from './espn.types';
@@ -9,7 +8,8 @@ export const BASE_URL =
   'https://site.api.espn.com/apis/site/v2/sports/football/nfl/';
 
 // ESPN's CDN answers Bun's default User-Agent with 403.
-const HEADERS = { 'User-Agent': `tippspiel (+${siteUrl})` };
+// Not built from config: the season replay loads this module before it sets DATABASE_URL.
+const HEADERS = { 'User-Agent': 'tippspiel (+https://nfl-tippspiel.de)' };
 
 export function fetchEspn(path: string): Promise<Response> {
   return fetch(`${BASE_URL}${path}`, { headers: HEADERS });
