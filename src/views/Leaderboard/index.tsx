@@ -9,14 +9,17 @@ import { DivisionByTeam } from './DivisionByTeam';
 import { DivisionTable } from './DivisionTable';
 import { OverviewTable } from './OverviewTable';
 
-const Toggle: FC<PropsWithChildren<{ label: string; inline?: boolean }>> = ({
+const Toggle: FC<PropsWithChildren<{ label?: string }>> = ({
   label,
-  inline,
   children,
 }) => (
-  <details>
-    <summary class={inline ? 'inline pr-4 cursor-pointer' : 'cursor-pointer'}>
-      {label}
+  <details class="group">
+    <summary class="list-none cursor-pointer">
+      {label ? <h1 class="inline pr-4">{label}</h1> : ''}
+      <span class="button">
+        <span class="group-open:hidden">anzeigen</span>
+        <span class="hidden group-open:inline">verstecken</span>
+      </span>
     </summary>
     <div class="pt-4">{children}</div>
   </details>
@@ -63,7 +66,7 @@ export const Leaderboard: FC<{
         Tipps für die Divisions werden zum Start der Post-Season für alle
         aufgedeckt. Icons mit grünem Rahmen sind korrekt und geben Punkte.
       </p>
-      <Toggle label="Divisions">
+      <Toggle>
         <DivisionTable entries={board.entries} />
       </Toggle>
     </section>
@@ -75,22 +78,22 @@ export const Leaderboard: FC<{
         Statistik einbezogen.
       </p>
       <article>
-        <Toggle label="Einsatz" inline>
+        <Toggle label="Einsatz">
           <ByPoints entries={board.entries} />
         </Toggle>
       </article>
       <article>
-        <Toggle label="Woche" inline>
+        <Toggle label="Woche">
           <ByWeek entries={board.entries} weeks={weeks} />
         </Toggle>
       </article>
       <article>
-        <Toggle label="Team" inline>
+        <Toggle label="Team">
           <ByTeam entries={board.entries} teams={teams} weeks={weeks} />
         </Toggle>
       </article>
       <article>
-        <Toggle label="Division-Tipps" inline>
+        <Toggle label="Division-Tipps">
           <DivisionByTeam divisions={divisions} bets={anonymous} />
         </Toggle>
       </article>

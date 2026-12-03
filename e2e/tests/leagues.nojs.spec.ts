@@ -16,6 +16,14 @@ test.describe('League administration, without JavaScript', () => {
     await expectNoScript(page);
   });
 
+  test('names the active league in the header', async ({ page }) => {
+    await login(page, users.alice);
+
+    await expect(page.locator('body > div > div').first()).toContainText(
+      league,
+    );
+  });
+
   test('creates a league and shows it', async ({ page }) => {
     await login(page, users.alice);
     await page.goto('./leagues');

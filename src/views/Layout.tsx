@@ -9,42 +9,45 @@ type LayoutProps = PropsWithChildren<{
   loginAction?: 'login' | 'register';
 }>;
 
-const Menu: FC = () => (
-  <details class="relative pointer-events-auto">
-    <summary class="list-none cursor-pointer">
-      <svg
-        viewBox="0 0 100 80"
-        width="16"
-        height="16"
-        role="img"
-        aria-label="Menü öffnen"
-        fill="currentColor"
-      >
-        <rect width="100" height="12" />
-        <rect y="33" width="100" height="12" />
-        <rect y="66" width="100" height="12" />
-      </svg>
-    </summary>
-    <ul class="fixed z-10 top-12 right-0 bg-slate-100 px-4 py-2 space-y-2 text-black">
-      <li>
-        <a href={`${basePath}/account`}>Account</a>
-      </li>
-      <li>
-        <a href={`${basePath}/leagues`}>Ligen</a>
-      </li>
-      <li>
-        <a href={`${basePath}/rules`}>Regeln</a>
-      </li>
-      <li>
-        <a href={`${basePath}/impressum`}>Impressum</a>
-      </li>
-      <li>
-        <form method="post" action={`${basePath}/logout`}>
-          <button type="submit">Ausloggen</button>
-        </form>
-      </li>
-    </ul>
-  </details>
+const Menu: FC<{ league?: string }> = ({ league }) => (
+  <div class="flex items-center gap-1">
+    {league ? <span class="text-xs text-center text-white">{league}</span> : ''}
+    <details class="relative pointer-events-auto">
+      <summary class="button">
+        <svg
+          viewBox="0 0 100 80"
+          width="16"
+          height="16"
+          role="img"
+          aria-label="Menü öffnen"
+          fill="currentColor"
+        >
+          <rect width="100" height="12" />
+          <rect y="33" width="100" height="12" />
+          <rect y="66" width="100" height="12" />
+        </svg>
+      </summary>
+      <ul class="fixed z-10 top-12 right-0 bg-slate-100 px-4 py-2 space-y-2 text-black">
+        <li>
+          <a href={`${basePath}/account`}>Account</a>
+        </li>
+        <li>
+          <a href={`${basePath}/leagues`}>Ligen</a>
+        </li>
+        <li>
+          <a href={`${basePath}/rules`}>Regeln</a>
+        </li>
+        <li>
+          <a href={`${basePath}/impressum`}>Impressum</a>
+        </li>
+        <li>
+          <form method="post" action={`${basePath}/logout`}>
+            <button type="submit">Ausloggen</button>
+          </form>
+        </li>
+      </ul>
+    </details>
+  </div>
 );
 
 export const Layout: FC<LayoutProps> = ({
@@ -62,7 +65,7 @@ export const Layout: FC<LayoutProps> = ({
         <meta name="theme-color" content="#000000" />
         <meta
           name="description"
-          content="Pick the winning teams. Play against your friends!"
+          content="Tippe die Sieger jeder Woche. Spiel gegen deine Freunde!"
         />
         <link rel="icon" href={`${basePath}/favicon.ico`} />
         <link rel="apple-touch-icon" href={`${basePath}/logo192.png`} />
@@ -85,7 +88,7 @@ export const Layout: FC<LayoutProps> = ({
               )}
             </nav>
             {user ? (
-              <Menu />
+              <Menu league={user.league} />
             ) : loginAction === 'register' ? (
               <a href={`${basePath}/register`}>
                 <button type="button">Registrieren</button>

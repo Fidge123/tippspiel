@@ -190,24 +190,6 @@ describe('before the season starts', () => {
     });
     expect(await q.myChampionBet(league, SEASON, alice)).toBe('BAL');
   });
-
-  it('counts how many players picked each team', async () => {
-    const bob = await user('bob');
-    await db()
-      .insertInto('member')
-      .values({ leagueId: league, userId: bob })
-      .execute();
-
-    await w.setDivisionBet(alice, league, SEASON, DIVISION, TEAMS);
-    await w.setDivisionBet(bob, league, SEASON, DIVISION, TEAMS);
-    await w.setChampionBet(alice, league, SEASON, 'BAL');
-    await w.setChampionBet(bob, league, SEASON, 'CIN');
-
-    const counts = await q.pickCounts(league, SEASON);
-    expect(counts.first.get('BAL')).toBe(2);
-    expect(counts.champion.get('BAL')).toBe(1);
-    expect(counts.champion.get('CIN')).toBe(1);
-  });
 });
 
 describe('once the season has started', () => {

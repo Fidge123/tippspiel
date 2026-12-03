@@ -39,8 +39,11 @@ test.describe('The leaderboard, without JavaScript', () => {
     await expect(
       page.getByRole('heading', { name: 'Pre-Season Tipps' }),
     ).toBeVisible();
-    await page.locator('summary').filter({ hasText: 'Divisions' }).click();
-    const section = page.getByRole('group').filter({ hasText: 'Divisions' });
+    const preSeason = page
+      .locator('section')
+      .filter({ hasText: 'Pre-Season Tipps' });
+    await preSeason.locator('summary').click();
+    const section = preSeason.getByRole('group');
     await expect(section.getByRole('table')).toBeVisible();
     await expect(section.getByText('AFC North', { exact: true })).toBeVisible();
   });

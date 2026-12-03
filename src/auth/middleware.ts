@@ -1,5 +1,6 @@
 import { createMiddleware } from 'hono/factory';
 import { basePath } from '../config';
+import { activeLeagueName } from '../leagues/query';
 import { readSessionCookie, setSessionCookie } from './cookies';
 import { readSession, type SessionUser } from './session';
 
@@ -15,7 +16,13 @@ export const currentUser = createMiddleware<{ Variables: Variables }>(
       await setSessionCookie(c, id, session.renewedUntil);
     }
 
-    c.set('user', session?.user);
+    c.set(
+      'user',
+      session && {
+        ...session.user,
+        league: await activeLeagueName(session.user.id),
+      },
+    );
     await next();
   },
 );

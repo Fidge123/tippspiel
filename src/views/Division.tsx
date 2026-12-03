@@ -1,135 +1,154 @@
 import type { FC } from 'hono/jsx';
 import { basePath, imageUrl } from '../config';
-import type { DivisionPick, DivisionTeam } from '../division/query';
+import {
+  type DivisionPick,
+  type DivisionTeam,
+  orderOf,
+} from '../division/query';
+import { teamColors } from './teamColors';
 
-const POSITIONS = ['Erster', 'Zweiter', 'Dritter', 'Vierter'];
+type DivisionView = { name: string; teams: DivisionTeam[] };
 
-const Seed: FC<{ team: DivisionTeam }> = ({ team }) => (
-  <>
+export function divisionAnchor(name: string): string {
+  return `division-${name.replace(/\W+/g, '-')}`;
+}
+
+const Logo: FC<{ team: DivisionTeam }> = ({ team }) =>
+  team.logo ? (
     <img
       src={`${imageUrl}${team.logo}`}
+      class="float-left"
       width="24"
       height="24"
       alt=""
-      class="inline-block"
-    />{' '}
-    {team.name}
-  </>
+      loading="lazy"
+    />
+  ) : (
+    ''
+  );
+
+const Record: FC<{ team: DivisionTeam }> = ({ team }) => (
+  <span>
+    <span class="font-semibold">{team.name}</span>
+    {` ${team.wins ?? 0}-${team.losses ?? 0}${(team.ties ?? 0) > 0 ? `-${team.ties}` : ''}`}
+  </span>
 );
 
-const DivisionForm: FC<{
-  division: { name: string; teams: DivisionTeam[] };
+const signed = Intl.NumberFormat('de-DE', { signDisplay: 'always' });
+
+const DivisionSection: FC<{
+  division: DivisionView;
   pick: DivisionPick | undefined;
-  counts: Map<string, number>;
   closed: boolean;
   error?: string;
-}> = ({ division, pick, counts, closed, error }) => (
-  <section class="py-2">
-    <h2 class="text-lg">{division.name}</h2>
-    {error ? <p class="text-red-600">{error}</p> : ''}
-    <form method="post" action={`${basePath}/division`} class="space-y-1">
-      <input type="hidden" name="division" value={division.name} />
-      {POSITIONS.map((position, index) => (
-        <div class="flex items-center gap-2">
-          <label
-            class="w-20"
-            for={`${division.name}-${index}`}
-          >{`${position}:`}</label>
-          <select
-            id={`${division.name}-${index}`}
-            name="team"
-            class="px-1"
-            disabled={closed}
-            required
+}> = ({ division, pick, closed, error }) => {
+  const order = orderOf(division, pick);
+  const byId = new Map(division.teams.map((team) => [team.id, team]));
+  const teams = closed
+    ? division.teams
+    : order.map((id) => byId.get(id)).filter((team) => !!team);
+
+  return (
+    <section id={divisionAnchor(division.name)}>
+      <h2 class="text-lg">{division.name}</h2>
+      {error ? <p class="text-red-600">{error}</p> : ''}
+      <form method="post" action={`${basePath}/division`}>
+        <input type="hidden" name="division" value={division.name} />
+        {teams.map((team, index) => (
+          <div
+            class={`flex items-center justify-between pr-0 rounded team-l ${pick ? 'picked' : ''}`}
+            style={teamColors(team)}
           >
-            <option value="">—</option>
-            {division.teams.map((team) => (
-              <option value={team.id} selected={pick?.teams[index] === team.id}>
-                {team.name}
-                {index === 0 && counts.get(team.id)
-                  ? ` (${counts.get(team.id)})`
+            <Logo team={team} />
+            <Record team={team} />
+            {closed ? (
+              <span class="px-1">
+                {pick
+                  ? order.indexOf(team.id) === index
+                    ? '✅'
+                    : signed.format(order.indexOf(team.id) - index)
                   : ''}
-              </option>
-            ))}
-          </select>
-        </div>
-      ))}
-      {closed ? '' : <button type="submit">Speichern</button>}
-    </form>
-    <ul class="pt-1 text-xs">
-      {division.teams.map((team) => (
-        <li class="rounded team-l flex items-center gap-2">
-          <Seed team={team} />
-          <span>
-            {team.wins}-{team.losses}
-            {(team.ties ?? 0) > 0 ? `-${team.ties}` : ''}
-          </span>
-        </li>
-      ))}
-    </ul>
-  </section>
-);
+              </span>
+            ) : (
+              <span class="space-x-0.5">
+                <button
+                  type="submit"
+                  name="move"
+                  value={`${team.id}:up`}
+                  class="arrow"
+                  disabled={index === 0}
+                  aria-label={`${team.name} nach oben`}
+                >
+                  ⬆️
+                </button>
+                <button
+                  type="submit"
+                  name="move"
+                  value={`${team.id}:down`}
+                  class="arrow"
+                  disabled={index === teams.length - 1}
+                  aria-label={`${team.name} nach unten`}
+                >
+                  ⬇️
+                </button>
+              </span>
+            )}
+          </div>
+        ))}
+      </form>
+    </section>
+  );
+};
 
 export const Division: FC<{
-  divisions: { name: string; teams: DivisionTeam[] }[];
+  divisions: DivisionView[];
   picks: DivisionPick[];
   champion: string | null;
-  counts: { first: Map<string, number>; champion: Map<string, number> };
   closed: boolean;
   errors: Map<string, string>;
-  notice?: string;
-}> = ({ divisions, picks, champion, counts, closed, errors, notice }) => (
+}> = ({ divisions, picks, champion, closed, errors }) => (
   <div class="flex flex-wrap sm:mx-4">
     <article class="py-4 ml-4 w-min">
       <h1 class="text-xl font-semibold">Wähle den Sieger je Division:</h1>
-      {notice ? <p>{notice}</p> : ''}
-      <p class="max-w-prose">
+      <p>
         {closed
-          ? 'Die Saison läuft, die Tipps sind geschlossen. Die Zahl in Klammern zeigt, wie viele Mitspieler dieses Team auf Platz eins gesetzt haben.'
-          : 'Wähle für jede Division eine Reihenfolge. Jedes Team darf nur einmal vorkommen.'}
+          ? 'Divisions werden nach NFL Regeln sortiert angezeigt. Die Zahlen am Rand zeigen den Unterschied zu deinem Tipp an.'
+          : 'Sortiere die Teams mit ⬆️ und ⬇️. Für Teams mit weißem Hintergrund wurde noch kein Tipp übermittelt.'}
       </p>
       {divisions.map((division) => (
-        <DivisionForm
+        <DivisionSection
           division={division}
           pick={picks.find((p) => p.name === division.name)}
-          counts={counts.first}
           closed={closed}
           error={errors.get(division.name)}
         />
       ))}
     </article>
-    <article class="py-4 ml-4 w-min">
-      <h1 class="text-xl font-semibold">Champion:</h1>
+    <article class="py-4 ml-4 w-min" id="champion">
+      <h1 class="text-xl font-semibold">Wähle den Champion:</h1>
       {errors.get('champion') ? (
         <p class="text-red-600">{errors.get('champion')}</p>
       ) : (
         ''
       )}
-      <form
-        method="post"
-        action={`${basePath}/division/champion`}
-        class="pt-2 space-x-2"
-      >
-        <select
-          name="team"
-          class="px-1"
-          disabled={closed}
-          required
-          aria-label="Champion"
-        >
-          <option value="">—</option>
-          {divisions
-            .flatMap((division) => division.teams)
-            .map((team) => (
-              <option value={team.id} selected={champion === team.id}>
-                {team.name}
-                {counts.champion.get(team.id)
-                  ? ` (${counts.champion.get(team.id)})`
-                  : ''}
-              </option>
-            ))}
-        </select>
-        {closed ? '' : <button type="submit">Speichern</button>}
+      <form method="post" action={`${basePath}/division/champion`}>
+        {divisions
+          .flatMap((division) => division.teams)
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((team) => (
+            <button
+              type="submit"
+              name="team"
+              value={team.id}
+              class={`block team-l ${champion === team.id ? 'picked' : ''}`}
+              style={teamColors(team)}
+              disabled={closed}
+              aria-pressed={champion === team.id ? 'true' : 'false'}
+            >
+              <Logo team={team} />
+              <span>{team.name}</span>
+            </button>
+          ))}
       </form>
     </article>
   </div>

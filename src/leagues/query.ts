@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { db } from '../db/kysely';
 import { mergeSettings } from '../db/settings';
@@ -92,4 +93,25 @@ export async function pickLeague<T extends { id: string }>(
   }
   const activeId = await activeLeagueId(userId);
   return leagues.find((league) => league.id === activeId) ?? leagues[0];
+}
+
+/** The activated league if the user is still in it, otherwise the first, as pickLeague chooses. */
+export async function activeLeagueName(
+  userId: string,
+): Promise<string | undefined> {
+  const row = await db()
+    .selectFrom('league')
+    .innerJoin('member', 'member.leagueId', 'league.id')
+    .where('member.userId', '=', userId)
+    .select('league.name as name')
+    .orderBy(
+      sql`coalesce(league.id::text = (select settings->>'league' from "user" where id = ${userId}), false)`,
+      'desc',
+    )
+    .orderBy('league.season', 'desc')
+    .orderBy('league.name', 'asc')
+    .limit(1)
+    .executeTakeFirst();
+
+  return row?.name;
 }

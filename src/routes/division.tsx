@@ -9,14 +9,14 @@ import {
 import { basePath } from '../config';
 import {
   divisions,
-  myDivisionBets,
   myChampionBet,
-  pickCounts,
+  myDivisionBets,
+  orderOf,
   seasonStart,
 } from '../division/query';
 import { setChampionBet, setDivisionBet } from '../division/writes';
 import { activeLeagueId, leaguesOfUser } from '../leagues/query';
-import { Division } from '../views/Division';
+import { Division, divisionAnchor } from '../views/Division';
 import { Layout } from '../views/Layout';
 
 export const division = new Hono<{ Variables: Variables }>();
@@ -54,11 +54,10 @@ async function render(
     );
   }
 
-  const [all, picks, champion, counts, start] = await Promise.all([
+  const [all, picks, champion, start] = await Promise.all([
     divisions(league.season),
     myDivisionBets(league.id, league.season, user.id),
     myChampionBet(league.id, league.season, user.id),
-    pickCounts(league.id, league.season),
     seasonStart(league.season),
   ]);
 
@@ -68,7 +67,6 @@ async function render(
         divisions={all}
         picks={picks}
         champion={champion}
-        counts={counts}
         closed={!start || new Date() >= start}
         errors={errors}
       />
@@ -79,6 +77,21 @@ async function render(
 
 division.get('/division', requireUser, (c) => render(c, new Map()));
 
+function moved(
+  order: string[],
+  teamId: string,
+  direction: 'up' | 'down',
+): string[] {
+  const from = order.indexOf(teamId);
+  const to = direction === 'up' ? from - 1 : from + 1;
+  if (from === -1 || to < 0 || to >= order.length) {
+    return order;
+  }
+  const next = [...order];
+  [next[from], next[to]] = [next[to]!, next[from]!];
+  return next;
+}
+
 division.post(
   '/division',
   requireUser,
@@ -86,7 +99,7 @@ division.post(
     'form',
     z.object({
       division: z.string().min(1),
-      team: z.union([z.array(z.string()), z.string()]),
+      move: z.string().regex(/^.+:(up|down)$/),
     }),
   ),
   async (c) => {
@@ -96,19 +109,36 @@ division.post(
       return render(c, new Map());
     }
 
-    const { division: name, team } = c.req.valid('form');
-    const teams = Array.isArray(team) ? team : [team];
+    const { division: name, move } = c.req.valid('form');
+    const [all, picks] = await Promise.all([
+      divisions(league.season),
+      myDivisionBets(league.id, league.season, user.id),
+    ]);
+    const current = all.find((d) => d.name === name);
+    if (!current) {
+      return render(c, new Map([[name, MESSAGES.invalid]]), 400);
+    }
+
+    const separator = move.lastIndexOf(':');
+    const order = moved(
+      orderOf(
+        current,
+        picks.find((p) => p.name === name),
+      ),
+      move.slice(0, separator),
+      move.slice(separator + 1) as 'up' | 'down',
+    );
 
     const result = await setDivisionBet(
       user.id,
       league.id,
       league.season,
       name,
-      teams,
+      order,
     );
 
     return result.ok
-      ? c.redirect(`${basePath}/division`, 303)
+      ? c.redirect(`${basePath}/division#${divisionAnchor(name)}`, 303)
       : render(c, new Map([[name, MESSAGES[result.reason]]]), 400);
   },
 );
@@ -132,7 +162,7 @@ division.post(
     );
 
     return result.ok
-      ? c.redirect(`${basePath}/division`, 303)
+      ? c.redirect(`${basePath}/division#champion`, 303)
       : render(c, new Map([['champion', MESSAGES[result.reason]]]), 400);
   },
 );

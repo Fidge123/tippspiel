@@ -1,6 +1,7 @@
 import type { FC } from 'hono/jsx';
 import { imageUrl } from '../../config';
 import type { TeamView } from '../../schedule/query';
+import { teamColors } from '../teamColors';
 
 export const TeamLabel: FC<{ team: TeamView | undefined }> = ({ team }) => (
   <>
@@ -10,15 +11,6 @@ export const TeamLabel: FC<{ team: TeamView | undefined }> = ({ team }) => (
   </>
 );
 
-function teamColors(team: TeamView | undefined): string {
-  return [
-    team?.color1 ? `--team-color-1: #${team.color1}` : '',
-    team?.color2 ? `--team-color-2: #${team.color2}` : '',
-  ]
-    .filter(Boolean)
-    .join('; ');
-}
-
 export const TeamButton: FC<{
   team: TeamView | undefined;
   gameId: string;
@@ -26,7 +18,7 @@ export const TeamButton: FC<{
   selected: boolean;
   disabled: boolean;
 }> = ({ team, gameId, side, selected, disabled }) => (
-  <label class="team" style={teamColors(team)}>
+  <label class="team" style={team ? teamColors(team) : ''}>
     <input
       type="radio"
       name={`winner-${gameId}`}

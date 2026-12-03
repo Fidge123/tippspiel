@@ -10,6 +10,8 @@ export interface DivisionTeam {
   losses: number | null;
   ties: number | null;
   playoffSeed: number | null;
+  color1: string | null;
+  color2: string | null;
 }
 
 export interface DivisionPick {
@@ -93,6 +95,8 @@ export async function divisions(
       eb.fn
         .coalesce('team_season.divisionName', 'team.divisionName')
         .as('divisionName'),
+      eb.fn.coalesce('team_season.color1', 'team.color1').as('color1'),
+      eb.fn.coalesce('team_season.color2', 'team.color2').as('color2'),
     ])
     .execute();
 
@@ -119,33 +123,14 @@ export async function divisions(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export async function pickCounts(
-  leagueId: string,
-  year: number,
-): Promise<{ first: Map<string, number>; champion: Map<string, number> }> {
-  const [firsts, champions] = await Promise.all([
-    db()
-      .selectFrom('divisionBet')
-      .select((eb) => ['firstId', eb.fn.countAll<string>().as('n')])
-      .where('leagueId', '=', leagueId)
-      .where('year', '=', year)
-      .groupBy('firstId')
-      .execute(),
-    db()
-      .selectFrom('superbowlBet')
-      .select((eb) => ['teamId', eb.fn.countAll<string>().as('n')])
-      .where('leagueId', '=', leagueId)
-      .where('year', '=', year)
-      .groupBy('teamId')
-      .execute(),
-  ]);
-
-  return {
-    first: new Map(
-      firsts.filter((r) => r.firstId).map((r) => [r.firstId!, Number(r.n)]),
-    ),
-    champion: new Map(
-      champions.filter((r) => r.teamId).map((r) => [r.teamId!, Number(r.n)]),
-    ),
-  };
+/** The saved order when it is complete, otherwise the division as listed. */
+export function orderOf(
+  division: { teams: DivisionTeam[] },
+  pick: DivisionPick | undefined,
+): string[] {
+  const listed = division.teams.map((team) => team.id);
+  const saved = pick?.teams ?? [];
+  const complete =
+    saved.length === listed.length && listed.every((id) => saved.includes(id));
+  return complete ? (saved as string[]) : listed;
 }

@@ -107,10 +107,11 @@ Both were wrong in the Nest service: a departed member kept skewing the vote cou
 ## No JavaScript
 
 Every page here is a real form with a `303` on success.
-The two places the SPA used script are replaced rather than reimplemented:
+The places the SPA used script are replaced rather than reimplemented:
 
-- The hamburger dropdown is a `<details>` element.
+- The hamburger dropdown and the leaderboard's "anzeigen" toggles are `<details>` elements.
 - "Passwort vergessen?" is a second submit button on the login form, with `formaction` and `formnovalidate`, so it reuses the address already typed.
+- Every ⬆️ and ⬇️ on the division page is a submit button that saves the order with that one move, and every Champion team is a submit button.
 
 ## Node
 
