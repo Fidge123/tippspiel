@@ -1,5 +1,4 @@
 import type { FC } from 'hono/jsx';
-import { gamePoints } from '../../scoring';
 import {
   IN_PROGRESS,
   REVEALED,
@@ -9,23 +8,6 @@ import {
 import { Stats } from './Stats';
 import { TeamButton } from './TeamButton';
 import type { Draft } from './Week';
-
-function pointsByPlayer(game: ScheduleGame): Map<string, number> {
-  const allBets = game.stats.map((line) => ({ winner: line.winner }));
-
-  return new Map(
-    game.stats.map((line) => [
-      line.name,
-      gamePoints({
-        homeScore: game.homeScore,
-        awayScore: game.awayScore,
-        bet: { winner: line.winner, pointDiff: line.bet },
-        allBets,
-        doubled: line.doubler,
-      }),
-    ]),
-  );
-}
 
 const Score: FC<{
   value: number;
@@ -193,7 +175,6 @@ export const Matchup: FC<{
           away={away}
           hidden={hidden}
           revealed={revealed}
-          points={pointsByPlayer(game)}
         />
       </div>
     </div>

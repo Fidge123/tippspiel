@@ -11,10 +11,9 @@ import {
   divisions,
   myChampionBet,
   myDivisionBets,
-  orderOf,
   seasonStart,
 } from '../division/query';
-import { setChampionBet, setDivisionBet } from '../division/writes';
+import { moveTeam, setChampionBet } from '../division/writes';
 import { activeLeagueId, leaguesOfUser } from '../leagues/query';
 import { Division, divisionAnchor } from '../views/Division';
 import { Layout } from '../views/Layout';
@@ -78,21 +77,6 @@ async function render(
 
 division.get('/division', requireUser, (c) => render(c, new Map()));
 
-function moved(
-  order: string[],
-  teamId: string,
-  direction: 'up' | 'down',
-): string[] {
-  const from = order.indexOf(teamId);
-  const to = direction === 'up' ? from - 1 : from + 1;
-  if (from === -1 || to < 0 || to >= order.length) {
-    return order;
-  }
-  const next = [...order];
-  [next[from], next[to]] = [next[to]!, next[from]!];
-  return next;
-}
-
 division.post(
   '/division',
   requireUser,
@@ -111,31 +95,21 @@ division.post(
     }
 
     const { division: name, move } = c.req.valid('form');
-    const [all, picks] = await Promise.all([
-      divisions(league.season),
-      myDivisionBets(league.id, league.season, user.id),
-    ]);
-    const current = all.find((d) => d.name === name);
+    const current = (await divisions(league.season)).find(
+      (d) => d.name === name,
+    );
     if (!current) {
       return render(c, new Map([[name, MESSAGES.invalid]]), 400);
     }
 
     const separator = move.lastIndexOf(':');
-    const order = moved(
-      orderOf(
-        current,
-        picks.find((p) => p.name === name),
-      ),
-      move.slice(0, separator),
-      move.slice(separator + 1) as 'up' | 'down',
-    );
-
-    const result = await setDivisionBet(
+    const result = await moveTeam(
       user.id,
       league.id,
       league.season,
-      name,
-      order,
+      current,
+      move.slice(0, separator),
+      move.slice(separator + 1) as 'up' | 'down',
     );
 
     return result.ok

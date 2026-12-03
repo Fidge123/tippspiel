@@ -46,6 +46,22 @@ test.describe('League administration, without JavaScript', () => {
     expect(await response.text()).toContain('mindestens 3 Zeichen');
   });
 
+  test('answers an address the browser accepts but nobody owns', async ({
+    page,
+  }) => {
+    await login(page, users.alice);
+    await page.goto('./leagues');
+
+    const liga = row(page, league);
+    await liga.locator('summary').filter({ hasText: 'Anpassen' }).click();
+    await liga.getByLabel('E-Mail des neuen Mitglieds').fill('max@localhost');
+    await liga.getByRole('button', { name: 'Hinzufügen' }).click();
+
+    await expect(
+      page.getByText('Zu dieser E-Mail gibt es kein Konto.'),
+    ).toBeVisible();
+  });
+
   test('promotes and demotes a member', async ({ page }) => {
     await login(page, users.alice);
     await page.goto('./leagues');

@@ -226,6 +226,28 @@ describe('saving a week', () => {
     ).toEqual([{ gameId: upcoming }]);
   });
 
+  it('saves once when the same save arrives twice at once', async () => {
+    const save = () =>
+      app.request(
+        `${BASE}/week`,
+        form({
+          league,
+          action: `save:${WEEK}`,
+          [`winner-${upcoming}`]: 'home',
+          [`stake-${upcoming}`]: '4',
+          [`doubler-${WEEK}`]: upcoming,
+        }),
+      );
+
+    const responses = await Promise.all([save(), save()]);
+
+    expect(responses.map((response) => response.status)).toEqual([303, 303]);
+    expect(await db().selectFrom('bet').selectAll().execute()).toHaveLength(1);
+    expect(
+      await db().selectFrom('betDoubler').selectAll().execute(),
+    ).toHaveLength(1);
+  });
+
   it('skips a game left empty', async () => {
     const response = await app.request(
       `${BASE}/week`,
@@ -606,6 +628,57 @@ describe("other players' bets", () => {
     const response = await app.request(`${BASE}/`, { headers: { cookie } });
 
     expect(await response.text()).not.toContain('<span>alice</span>');
+  });
+
+  it('show each player their own points, even under a shared name', async () => {
+    for (const [email, winner, pointDiff] of [
+      ['max1@example.invalid', 'home', 2],
+      ['max2@example.invalid', 'away', 4],
+    ] as const) {
+      const max = await db()
+        .insertInto('user')
+        .values({
+          email,
+          name: 'max',
+          salt: '00',
+          password: '00',
+          settings: JSON.stringify({}),
+          consentedAt: new Date(),
+          verified: true,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db()
+        .insertInto('member')
+        .values({ leagueId: league, userId: max.id })
+        .execute();
+      await db()
+        .insertInto('bet')
+        .values({
+          gameId: started,
+          userId: max.id,
+          leagueId: league,
+          winner,
+          pointDiff,
+        })
+        .execute();
+    }
+    await db()
+      .updateTable('user')
+      .set({ settings: JSON.stringify({ hidden: { [WEEK]: false } }) })
+      .where('id', '=', alice)
+      .execute();
+
+    const html = await (
+      await app.request(`${BASE}/`, { headers: { cookie } })
+    ).text();
+
+    expect(html).toContain(
+      '<span>max</span><span></span><span class="text-center">2</span><span class="text-center">2</span>',
+    );
+    expect(html).toContain(
+      '<span>max</span><span></span><span class="text-center">4</span><span class="text-center">-4</span>',
+    );
   });
 
   it('show once the game is reported as started', async () => {

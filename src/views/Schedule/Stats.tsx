@@ -1,5 +1,8 @@
 import type { FC } from 'hono/jsx';
 import type { ScheduleGame, TeamView } from '../../schedule/query';
+import { gamePoints } from '../../scoring';
+
+type Line = ScheduleGame['stats'][number] & { points: number };
 
 const Abbreviated: FC<{ short: string; long: string }> = ({ short, long }) => (
   <>
@@ -8,11 +11,10 @@ const Abbreviated: FC<{ short: string; long: string }> = ({ short, long }) => (
   </>
 );
 
-const Votes: FC<{
-  lines: ScheduleGame['stats'];
-  finished: boolean;
-  points: Map<string, number>;
-}> = ({ lines, finished, points }) => (
+const Votes: FC<{ lines: Line[]; finished: boolean }> = ({
+  lines,
+  finished,
+}) => (
   <div
     class={`w-28 sm:w-36 md:w-60 font-xs truncate grid auto-rows-min gap-x-0.5 ${
       finished ? 'stat-grid-4' : 'stat-grid-3'
@@ -37,11 +39,7 @@ const Votes: FC<{
         <span>{line.name}</span>
         <span>{line.doubler ? '🌟' : ''}</span>
         <span class="text-center">{line.bet}</span>
-        {finished ? (
-          <span class="text-center">{points.get(line.name) ?? 0}</span>
-        ) : (
-          ''
-        )}
+        {finished ? <span class="text-center">{line.points}</span> : ''}
       </>
     ))}
   </div>
@@ -53,8 +51,7 @@ export const Stats: FC<{
   away: TeamView | undefined;
   hidden: boolean;
   revealed: boolean;
-  points: Map<string, number>;
-}> = ({ game, home, away, hidden, revealed, points }) => {
+}> = ({ game, home, away, hidden, revealed }) => {
   if (!revealed) {
     return (
       <div class="flex flex-row dark:text-gray-300">
@@ -95,17 +92,25 @@ export const Stats: FC<{
   const wonBy = Math.abs(game.homeScore - game.awayScore) || 0;
   const homeWon = game.homeScore > game.awayScore;
   const awayWon = game.awayScore > game.homeScore;
-  const order = (a: { bet: number; name: string }, b: typeof a) =>
-    finished
-      ? (points.get(b.name) ?? 0) - (points.get(a.name) ?? 0)
-      : b.bet - a.bet;
+  const allBets = game.stats.map((line) => ({ winner: line.winner }));
+  const lines: Line[] = game.stats.map((line) => ({
+    ...line,
+    points: gamePoints({
+      homeScore: game.homeScore,
+      awayScore: game.awayScore,
+      bet: { winner: line.winner, pointDiff: line.bet },
+      allBets,
+      doubled: line.doubler,
+    }),
+  }));
+  const order = (a: Line, b: Line) =>
+    finished ? b.points - a.points : b.bet - a.bet;
 
   return (
     <div class="flex flex-row leading-tight text-gray-800 dark:text-gray-300 font-xs">
       <Votes
-        lines={game.stats.filter((s) => s.winner === 'away').sort(order)}
+        lines={lines.filter((s) => s.winner === 'away').sort(order)}
         finished={finished}
-        points={points}
       />
       <div class="flex items-center justify-center w-16 mx-1 sm:w-20">
         {finished && awayWon ? '< ' : ''}
@@ -113,9 +118,8 @@ export const Stats: FC<{
         {finished && homeWon ? ' >' : ''}
       </div>
       <Votes
-        lines={game.stats.filter((s) => s.winner === 'home').sort(order)}
+        lines={lines.filter((s) => s.winner === 'home').sort(order)}
         finished={finished}
-        points={points}
       />
     </div>
   );

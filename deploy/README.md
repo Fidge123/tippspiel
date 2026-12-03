@@ -46,8 +46,11 @@ systemd creates that directory from `StateDirectory`, so it sits outside the che
 ```
 cp deploy/tippspiel-server.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now tippspiel-server
+systemctl enable tippspiel-server
 ```
+
+The first start belongs to the cut over below, not here.
+Until then the Nest API is still running the same scheduled jobs, and with both running every player would get each reminder twice.
 
 `ExecStartPre` runs the migrations and regenerates the stylesheet on every start, so a failed migration is a failed start rather than a half-running server, and the only generated file is never stale or committed.
 The application itself runs from the `.ts` and `.tsx` sources, with no build step.
@@ -110,18 +113,37 @@ Check after the first full day that all five have appeared there and that new ob
 
 ## Cut over
 
-Replace the `/tippspiel` blocks in the `server` block that serves `nfl-tippspiel.de` with `nginx.conf.example`, then:
-
-```
-nginx -t && systemctl reload nginx
-```
-
 Cut over between Monday night and Thursday night, so a mistake costs nobody a week of bets.
+
+The Nest API behind `/nfl/api/` has to stop in the same step the new server starts, because it runs the same scheduled jobs.
+
+1. Keep a copy of the nginx site configuration as it is now, because it is the way back.
+2. Stop the Nest API and keep it from starting again on boot. This repository never recorded how it runs, so undo whatever starts it; for a systemd unit that is `systemctl disable --now <unit>`.
+3. Start the new server and check that it answers:
+
+   ```
+   systemctl start tippspiel-server
+   curl -sf localhost:5002/tippspiel/health
+   ```
+
+4. In the `server` block that serves `nfl-tippspiel.de`, replace the `/tippspiel` blocks with `nginx.conf.example` and delete the `/nfl/api/` block, then:
+
+   ```
+   nginx -t && systemctl reload nginx
+   ```
+
+## Back to the Nest API
+
+If the cut over goes wrong, the Nest API still runs against the migrated database, because the migrations only add tables.
+Bets placed on the new server in the meantime stay.
+
+1. `systemctl disable --now tippspiel-server`, so its jobs stop too.
+2. Restore the nginx configuration saved in step 1 of the cut over, then `nginx -t && systemctl reload nginx`.
+3. Start the Nest API again the way it ran before.
 
 ## Roll back
 
-There is no second application to fall back to any more.
-Rolling back means checking out the previous commit and restarting:
+Once the Nest API is gone, rolling back means checking out the previous commit and restarting:
 
 ```
 cd /srv/tippspiel && git checkout <previous> && bun run deploy

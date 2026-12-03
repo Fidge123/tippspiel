@@ -1,4 +1,6 @@
+import type { Kysely } from 'kysely';
 import { db } from '../db/kysely';
+import type { Database } from '../db/types';
 
 export interface DivisionTeam {
   id: string;
@@ -19,8 +21,11 @@ export interface DivisionPick {
   teams: (string | null)[];
 }
 
-export async function seasonStart(year: number): Promise<Date | undefined> {
-  const row = await db()
+export async function seasonStart(
+  year: number,
+  executor: Kysely<Database> = db(),
+): Promise<Date | undefined> {
+  const row = await executor
     .selectFrom('game')
     .innerJoin('week', 'week.id', 'game.weekId')
     .where('week.year', '=', year)

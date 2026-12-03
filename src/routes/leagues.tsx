@@ -127,7 +127,8 @@ leagues.post(
   requireUser,
   zValidator(
     'form',
-    z.object({ league: z.string().min(1), email: z.string().email() }),
+    // Browsers accept addresses a stricter check would reject, and the lookup answers those anyway.
+    z.object({ league: z.string().min(1), email: z.string() }),
   ),
   async (c) => {
     const user = c.get('user');

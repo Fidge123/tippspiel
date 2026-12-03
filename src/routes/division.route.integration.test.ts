@@ -180,6 +180,33 @@ describe('before the season', () => {
     ]);
   });
 
+  it('applies both of two moves that arrive at once', async () => {
+    const move = () =>
+      app.request(
+        `${BASE}/division`,
+        form({ division: DIVISION, move: 'CLE:up' }),
+      );
+
+    const responses = await Promise.all([move(), move()]);
+
+    expect(responses.map((response) => response.status)).toEqual([303, 303]);
+    expect(await storedOrder()).toEqual([
+      { firstId: 'BAL', secondId: 'CLE', thirdId: 'PIT', fourthId: 'CIN' },
+    ]);
+  });
+
+  it('keeps one champion when two picks arrive at once', async () => {
+    const pick = (team: string) =>
+      app.request(`${BASE}/division/champion`, form({ team }));
+
+    const responses = await Promise.all([pick('CIN'), pick('PIT')]);
+
+    expect(responses.map((response) => response.status)).toEqual([303, 303]);
+    expect(
+      await db().selectFrom('superbowlBet').selectAll().execute(),
+    ).toHaveLength(1);
+  });
+
   it('saves the champion a team button names', async () => {
     const response = await app.request(
       `${BASE}/division/champion`,

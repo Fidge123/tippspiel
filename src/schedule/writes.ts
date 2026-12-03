@@ -44,26 +44,16 @@ export async function setGameBet(
     return { ok: false, reason: 'late' };
   }
 
-  const existing = await db()
-    .selectFrom('bet')
-    .select('id')
-    .where('gameId', '=', gameId)
-    .where('userId', '=', userId)
-    .where('leagueId', '=', leagueId)
-    .executeTakeFirst();
-
-  if (existing) {
-    await db()
-      .updateTable('bet')
-      .set({ winner, pointDiff })
-      .where('id', '=', existing.id)
-      .execute();
-  } else {
-    await db()
-      .insertInto('bet')
-      .values({ gameId, userId, leagueId, winner, pointDiff })
-      .execute();
-  }
+  // A double-clicked save runs twice at once, so only the unique index can tell insert from update.
+  await db()
+    .insertInto('bet')
+    .values({ gameId, userId, leagueId, winner, pointDiff })
+    .onConflict((oc) =>
+      oc
+        .columns(['gameId', 'userId', 'leagueId'])
+        .doUpdateSet({ winner, pointDiff }),
+    )
+    .execute();
 
   return { ok: true };
 }
@@ -92,7 +82,7 @@ export async function setDoubler(
   const existing = await db()
     .selectFrom('betDoubler')
     .leftJoin('game', 'game.id', 'betDoubler.gameId')
-    .select(['betDoubler.id as id', 'game.date as gameDate'])
+    .select('game.date as gameDate')
     .where('betDoubler.weekId', '=', weekId)
     .where('betDoubler.userId', '=', userId)
     .where('betDoubler.leagueId', '=', leagueId)
@@ -106,18 +96,13 @@ export async function setDoubler(
     return { ok: false, reason: 'late' };
   }
 
-  if (existing) {
-    await db()
-      .updateTable('betDoubler')
-      .set({ gameId })
-      .where('id', '=', existing.id)
-      .execute();
-  } else {
-    await db()
-      .insertInto('betDoubler')
-      .values({ gameId, userId, leagueId, weekId })
-      .execute();
-  }
+  await db()
+    .insertInto('betDoubler')
+    .values({ gameId, userId, leagueId, weekId })
+    .onConflict((oc) =>
+      oc.columns(['weekId', 'userId', 'leagueId']).doUpdateSet({ gameId }),
+    )
+    .execute();
 
   return { ok: true };
 }
