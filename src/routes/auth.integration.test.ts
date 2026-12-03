@@ -167,15 +167,62 @@ describe('login', () => {
     expect(await db().selectFrom('session').selectAll().execute()).toEqual([]);
   });
 
-  it('refuses a user who has not verified yet', async () => {
+  it('sends an unconfirmed account a fresh link instead of a session', async () => {
+    await app.request(
+      `${BASE}/register`,
+      form({ name: 'Neu', email: 'new@example.com', password: PASSWORD }),
+    );
+
+    const response = await app.request(
+      `${BASE}/login`,
+      form({ email: 'new@example.com', password: PASSWORD }),
+    );
+
+    expect(response.status).toBe(403);
+    const html = await response.text();
+    expect(html).toContain('noch nicht bestätigt');
+    expect(html).toContain('value="new@example.com"');
+    expect(await db().selectFrom('session').selectAll().execute()).toEqual([]);
+
+    const tokens = await db()
+      .selectFrom('verify')
+      .select(['userId', 'token', 'createdAt'])
+      .orderBy('createdAt')
+      .execute();
+    expect(tokens).toHaveLength(2);
+
+    const resent = tokens[1]!;
+    await app.request(
+      `${BASE}/verify`,
+      form({ id: resent.userId!, token: resent.token }),
+    );
+    expect(await db().selectFrom('verify').selectAll().execute()).toEqual([]);
+  });
+
+  it('says only that the password is wrong to an unconfirmed account', async () => {
     await insertUser('unverified@example.com', { verified: false });
+
+    const response = await app.request(
+      `${BASE}/login`,
+      form({ email: 'unverified@example.com', password: 'not-the-password' }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.text()).toContain('falsch');
+    expect(await db().selectFrom('verify').selectAll().execute()).toEqual([]);
+  });
+
+  it('reports a resend that does not go out', async () => {
+    await insertUser('unverified@example.com', { verified: false });
+    mailFails = true;
 
     const response = await app.request(
       `${BASE}/login`,
       form({ email: 'unverified@example.com', password: PASSWORD }),
     );
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(502);
+    expect(await response.text()).toContain('nicht verschickt');
   });
 
   it('rate limits after ten attempts in a minute, whatever X-Forwarded-For claims', async () => {
@@ -194,7 +241,11 @@ describe('login', () => {
     for (let i = 0; i < 10; i++) {
       expect((await attempt()).status).toBe(401);
     }
-    expect((await attempt()).status).toBe(429);
+    const limited = await attempt();
+    expect(limited.status).toBe(429);
+    const html = await limited.text();
+    expect(html).toContain('Zu viele Versuche');
+    expect(html).toContain('value="nobody@example.com"');
   });
 });
 
@@ -417,6 +468,33 @@ describe('reset', () => {
       );
 
     expect((await attempt()).status).toBe(400);
-    expect((await attempt()).status).toBe(429);
+    const limited = await attempt();
+    expect(limited.status).toBe(429);
+    const html = await limited.text();
+    expect(html).toContain('Zu viele Versuche');
+    expect(html).toContain(`value="${id}"`);
+  });
+
+  it('confirms an account that never opened its verify link', async () => {
+    const id = await insertUser('player@example.com', { verified: false });
+    await app.request(
+      `${BASE}/reset/request`,
+      form({ email: 'player@example.com' }),
+    );
+    const { token } = await db()
+      .selectFrom('reset')
+      .select('token')
+      .executeTakeFirstOrThrow();
+
+    await app.request(
+      `${BASE}/reset`,
+      form({ id, token, password: 'a-brand-new-password' }),
+    );
+
+    const relogin = await app.request(
+      `${BASE}/login`,
+      form({ email: 'player@example.com', password: 'a-brand-new-password' }),
+    );
+    expect(relogin.status).toBe(303);
   });
 });

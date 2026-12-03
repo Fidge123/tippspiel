@@ -118,6 +118,22 @@ describe('adding a member', () => {
     });
   });
 
+  it('is refused for an account that is not confirmed yet', async () => {
+    const pending = await user('pending');
+    await db()
+      .updateTable('user')
+      .set({ verified: false })
+      .where('id', '=', pending)
+      .execute();
+
+    expect(await w.addMember(league, 'pending@example.invalid', admin)).toEqual(
+      {
+        ok: false,
+        reason: 'not-verified',
+      },
+    );
+  });
+
   it('is refused for someone already in the league', async () => {
     expect(await w.addMember(league, 'member@example.invalid', admin)).toEqual({
       ok: false,

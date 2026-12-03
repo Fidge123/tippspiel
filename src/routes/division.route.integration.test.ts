@@ -219,3 +219,24 @@ describe('once the season has started', () => {
     expect(await response.text()).not.toContain('nach oben');
   });
 });
+
+describe('before the schedule is out', () => {
+  beforeEach(async () => {
+    await truncate();
+    resetRateLimits();
+    await seed(new Date(Date.now() + DAY));
+    await db().deleteFrom('game').execute();
+  });
+
+  it('says so instead of offering arrows', async () => {
+    const response = await app.request(`${BASE}/division`, {
+      headers: { cookie },
+    });
+    const html = await response.text();
+
+    expect(html).toContain(
+      `Der Spielplan für die Saison ${SEASON} ist noch nicht da.`,
+    );
+    expect(html).not.toContain('nach oben');
+  });
+});

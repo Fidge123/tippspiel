@@ -100,26 +100,32 @@ const DivisionSection: FC<{
   );
 };
 
+const INTRO = {
+  unscheduled: (season: number) =>
+    `Der Spielplan für die Saison ${season} ist noch nicht da. Sobald er da ist, kannst du hier tippen.`,
+  open: () =>
+    'Sortiere die Teams mit ⬆️ und ⬇️. Für Teams mit weißem Hintergrund wurde noch kein Tipp übermittelt.',
+  closed: () =>
+    'Divisions werden nach NFL Regeln sortiert angezeigt. Die Zahlen am Rand zeigen den Unterschied zu deinem Tipp an.',
+};
+
 export const Division: FC<{
   divisions: DivisionView[];
   picks: DivisionPick[];
   champion: string | null;
-  closed: boolean;
+  season: number;
+  phase: 'unscheduled' | 'open' | 'closed';
   errors: Map<string, string>;
-}> = ({ divisions, picks, champion, closed, errors }) => (
+}> = ({ divisions, picks, champion, season, phase, errors }) => (
   <div class="flex flex-wrap sm:mx-4">
     <article class="py-4 ml-4 w-min">
       <h1 class="text-xl font-semibold">Wähle den Sieger je Division:</h1>
-      <p>
-        {closed
-          ? 'Divisions werden nach NFL Regeln sortiert angezeigt. Die Zahlen am Rand zeigen den Unterschied zu deinem Tipp an.'
-          : 'Sortiere die Teams mit ⬆️ und ⬇️. Für Teams mit weißem Hintergrund wurde noch kein Tipp übermittelt.'}
-      </p>
+      <p>{INTRO[phase](season)}</p>
       {divisions.map((division) => (
         <DivisionSection
           division={division}
           pick={picks.find((p) => p.name === division.name)}
-          closed={closed}
+          closed={phase !== 'open'}
           error={errors.get(division.name)}
         />
       ))}
@@ -141,7 +147,7 @@ export const Division: FC<{
               value={team.id}
               class={`block team-l ${champion === team.id ? 'picked' : ''}`}
               style={teamColors(team)}
-              disabled={closed}
+              disabled={phase !== 'open'}
               aria-pressed={champion === team.id ? 'true' : 'false'}
             >
               <Logo team={team} />

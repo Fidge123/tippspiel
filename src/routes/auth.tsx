@@ -13,6 +13,7 @@ import {
   authenticate,
   createResetToken,
   createUser,
+  createVerifyToken,
   deleteUser,
   resetPassword,
   verifyUser,
@@ -43,6 +44,28 @@ async function submitted(c: Context, field: string): Promise<string> {
   return typeof value === 'string' ? value : '';
 }
 
+const TOO_MANY =
+  'Zu viele Versuche. Bitte warte eine Minute und versuche es dann noch einmal.';
+
+const MAIL_FAILED =
+  'Die Bestätigungs-E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal.';
+
+async function sendVerifyMail(
+  to: string,
+  name: string,
+  id: string,
+  token: string,
+): Promise<void> {
+  const link = `${siteUrl}${basePath}/verify?id=${id}&token=${token}`;
+
+  await sendEmail({
+    to,
+    subject: 'Bitte verifiziere deinen neuen Tippspiel Account',
+    text: await loadTXT('verifyUser', { name, link }),
+    html: await loadHTML('verifyUser', { name, link }),
+  });
+}
+
 auth.get('/login', (c) =>
   c.get('user')
     ? c.redirect(`${basePath}/#current`, 303)
@@ -55,7 +78,14 @@ auth.get('/login', (c) =>
 
 auth.post(
   '/login',
-  rateLimit('login', 10),
+  rateLimit('login', 10, async (c) =>
+    c.html(
+      <Layout title="Einloggen" loginAction="register">
+        <Login error={TOO_MANY} email={await submitted(c, 'email')} />
+      </Layout>,
+      429,
+    ),
+  ),
   zValidator('form', credentials, async (result, c) =>
     result.success
       ? undefined
@@ -79,6 +109,36 @@ auth.post(
           <Login error="E-Mail oder Passwort ist falsch." email={email} />
         </Layout>,
         401,
+      );
+    }
+
+    if (!user.verified) {
+      try {
+        await sendVerifyMail(
+          email,
+          user.name,
+          user.id,
+          await createVerifyToken(user.id),
+        );
+      } catch (error) {
+        console.error(error);
+
+        return c.html(
+          <Layout title="Einloggen" loginAction="register">
+            <Login error={MAIL_FAILED} email={email} />
+          </Layout>,
+          502,
+        );
+      }
+
+      return c.html(
+        <Layout title="Einloggen" loginAction="register">
+          <Login
+            notice="Dein Konto ist noch nicht bestätigt. Wir haben dir den Link zum Bestätigen noch einmal geschickt."
+            email={email}
+          />
+        </Layout>,
+        403,
       );
     }
 
@@ -114,7 +174,18 @@ auth.get('/register', (c) =>
 
 auth.post(
   '/register',
-  rateLimit('register', 3),
+  rateLimit('register', 3, async (c) =>
+    c.html(
+      <Layout title="Registrieren">
+        <Register
+          error={TOO_MANY}
+          name={await submitted(c, 'name')}
+          email={await submitted(c, 'email')}
+        />
+      </Layout>,
+      429,
+    ),
+  ),
   zValidator('form', registration, async (result, c) =>
     result.success
       ? undefined
@@ -146,39 +217,27 @@ auth.post(
       );
     }
 
-    const now = new Date();
-    const link = `${siteUrl}${basePath}/verify?id=${created.id}&token=${created.token}`;
-
     await sendEmail({
       to: adminEmail,
       subject: 'Neuer Nutzer registriert',
       text: await loadTXT('newUserAlert'),
       html: await loadHTML('newUserAlert', {
         id: created.id,
-        time: now.toLocaleString(),
+        time: new Date().toLocaleString(),
       }),
     }).catch((error) => console.error(error));
 
     // An account nobody can verify is one nobody can log into, so registration rolls back.
     // The admin alert above is not worth failing a signup over.
     try {
-      await sendEmail({
-        to: email,
-        subject: 'Bitte verifiziere deinen neuen Tippspiel Account',
-        text: await loadTXT('verifyUser', { name, link }),
-        html: await loadHTML('verifyUser', { name, link }),
-      });
+      await sendVerifyMail(email, name, created.id, created.token);
     } catch (error) {
       console.error(error);
       await deleteUser(created.id);
 
       return c.html(
         <Layout title="Registrieren">
-          <Register
-            error="Die Bestätigungs-E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal."
-            name={name}
-            email={email}
-          />
+          <Register error={MAIL_FAILED} name={name} email={email} />
         </Layout>,
         502,
       );
@@ -202,7 +261,18 @@ auth.get('/verify', (c) =>
 
 auth.post(
   '/verify',
-  rateLimit('verify', 10),
+  rateLimit('verify', 10, async (c) =>
+    c.html(
+      <Layout title="Account bestätigen">
+        <Verify
+          error={TOO_MANY}
+          id={await submitted(c, 'id')}
+          token={await submitted(c, 'token')}
+        />
+      </Layout>,
+      429,
+    ),
+  ),
   zValidator('form', tokenPair, (result, c) =>
     result.success
       ? undefined
@@ -245,7 +315,14 @@ auth.post(
 
 auth.post(
   '/reset/request',
-  rateLimit('reset-request', 10),
+  rateLimit('reset-request', 10, async (c) =>
+    c.html(
+      <Layout title="Einloggen" loginAction="register">
+        <Login error={TOO_MANY} email={await submitted(c, 'email')} />
+      </Layout>,
+      429,
+    ),
+  ),
   zValidator(
     'form',
     z.object({ email: z.string().email() }),
@@ -307,7 +384,18 @@ auth.get('/reset', (c) =>
 
 auth.post(
   '/reset',
-  rateLimit('reset', 1),
+  rateLimit('reset', 1, async (c) =>
+    c.html(
+      <Layout title="Passwort zurücksetzen">
+        <Reset
+          error={TOO_MANY}
+          id={await submitted(c, 'id')}
+          token={await submitted(c, 'token')}
+        />
+      </Layout>,
+      429,
+    ),
+  ),
   zValidator('form', tokenPair.extend({ password }), (result, c) =>
     result.success
       ? undefined

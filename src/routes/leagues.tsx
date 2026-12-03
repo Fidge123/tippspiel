@@ -24,6 +24,7 @@ type Ctx = Context<{ Variables: AuthedVariables }>;
 const MESSAGES: Record<LeagueError, string> = {
   'not-admin': 'Dafür musst du Admin dieser Liga sein.',
   'no-such-user': 'Zu dieser E-Mail gibt es kein Konto.',
+  'not-verified': 'Diese Person hat ihr Konto noch nicht bestätigt.',
   'no-such-league': 'Diese Liga gibt es nicht.',
   'name-too-short': 'Der Name muss mindestens 3 Zeichen lang sein.',
   'already-admin': 'Dieses Mitglied ist bereits Admin.',

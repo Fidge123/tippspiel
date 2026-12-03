@@ -4,6 +4,7 @@ import { db } from '../db/kysely';
 export type LeagueError =
   | 'not-admin'
   | 'no-such-user'
+  | 'not-verified'
   | 'no-such-league'
   | 'name-too-short'
   | 'already-admin'
@@ -137,12 +138,15 @@ export async function addMember(
 
   const user = await db()
     .selectFrom('user')
-    .select('id')
+    .select(['id', 'verified'])
     .where('email', '=', email)
     .executeTakeFirst();
 
   if (!user) {
     return { ok: false, reason: 'no-such-user' };
+  }
+  if (!user.verified) {
+    return { ok: false, reason: 'not-verified' };
   }
   if (await isMember(leagueId, user.id)) {
     return { ok: false, reason: 'already-a-member' };

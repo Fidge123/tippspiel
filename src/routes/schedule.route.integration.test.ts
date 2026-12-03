@@ -177,6 +177,27 @@ describe('the betting page', () => {
 
     expect(await after.text()).toContain(other.id);
   });
+
+  it('says so while the season has no schedule yet', async () => {
+    const next = await db()
+      .insertInto('league')
+      .values({ name: 'Nächste Saison', season: SEASON + 1 })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await db()
+      .insertInto('member')
+      .values({ leagueId: next.id, userId: alice })
+      .execute();
+
+    const response = await app.request(`${BASE}/?league=${next.id}`, {
+      headers: { cookie },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(
+      `Der Spielplan für die Saison ${SEASON + 1} ist noch nicht da.`,
+    );
+  });
 });
 
 describe('saving a week', () => {

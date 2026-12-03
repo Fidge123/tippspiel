@@ -67,7 +67,8 @@ async function render(
         divisions={all}
         picks={picks}
         champion={champion}
-        closed={!start || new Date() >= start}
+        season={league.season}
+        phase={!start ? 'unscheduled' : new Date() < start ? 'open' : 'closed'}
         errors={errors}
       />
     </Layout>,

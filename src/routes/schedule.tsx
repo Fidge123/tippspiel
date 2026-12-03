@@ -168,6 +168,16 @@ async function renderSchedule(
     hiddenSettings(user.id),
   ]);
 
+  if (weeks.length === 0) {
+    return c.html(
+      <Layout title="Tippspiel" user={user}>
+        <p class="p-4 text-center">
+          Der Spielplan für die Saison {league.season} ist noch nicht da.
+        </p>
+      </Layout>,
+    );
+  }
+
   return c.html(
     <Layout title="Tippspiel" user={user}>
       <Schedule

@@ -6,6 +6,7 @@ interface Bucket {
   resetAt: number;
 }
 
+const WINDOW_MS = 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 
 const buckets = new Map<string, Bucket>();
@@ -28,7 +29,11 @@ function sweep(now: number): void {
   }
 }
 
-export function rateLimit(name: string, limit: number, windowMs = 60_000) {
+export function rateLimit(
+  name: string,
+  limit: number,
+  onLimit: (c: Context) => Response | Promise<Response>,
+) {
   return async (c: Context, next: Next) => {
     if (!rateLimitEnabled) {
       return next();
@@ -40,12 +45,12 @@ export function rateLimit(name: string, limit: number, windowMs = 60_000) {
     const bucket = buckets.get(key);
 
     if (!bucket || bucket.resetAt <= now) {
-      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
       return next();
     }
 
     if (bucket.count >= limit) {
-      return c.text('Zu viele Anfragen. Bitte warte einen Moment.', 429);
+      return onLimit(c);
     }
 
     bucket.count += 1;

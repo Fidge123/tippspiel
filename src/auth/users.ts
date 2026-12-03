@@ -5,19 +5,23 @@ import type { SessionUser } from './session';
 export async function authenticate(
   email: string,
   password: string,
-): Promise<SessionUser | undefined> {
+): Promise<(SessionUser & { verified: boolean }) | undefined> {
   const user = await db()
     .selectFrom('user')
-    .select(['id', 'name', 'email', 'salt', 'password'])
+    .select(['id', 'name', 'email', 'salt', 'password', 'verified'])
     .where('email', '=', email)
-    .where('verified', '=', true)
     .executeTakeFirst();
 
   if (!(await verifyPassword(password, user))) {
     return undefined;
   }
 
-  return { id: user!.id, name: user!.name, email: user!.email };
+  return {
+    id: user!.id,
+    name: user!.name,
+    email: user!.email,
+    verified: user!.verified,
+  };
 }
 
 export async function createUser(
@@ -57,6 +61,12 @@ export async function createUser(
   }
 }
 
+export async function createVerifyToken(userId: string): Promise<string> {
+  const token = newToken();
+  await db().insertInto('verify').values({ userId, token }).execute();
+  return token;
+}
+
 export async function verifyUser(id: string, token: string): Promise<boolean> {
   return db()
     .transaction()
@@ -77,7 +87,7 @@ export async function verifyUser(id: string, token: string): Promise<boolean> {
         .set({ verified: true })
         .where('id', '=', id)
         .execute();
-      await trx.deleteFrom('verify').where('id', '=', row.id).execute();
+      await trx.deleteFrom('verify').where('userId', '=', id).execute();
 
       return true;
     });
@@ -122,15 +132,18 @@ export async function resetPassword(
       }
 
       const salt = newSalt();
+      // The emailed link proves the address as well as a verify link would.
       await trx
         .updateTable('user')
         .set({
           salt: salt.toString('hex'),
           password: (await hash(password, salt)).toString('hex'),
+          verified: true,
         })
         .where('id', '=', id)
         .execute();
       await trx.deleteFrom('reset').where('id', '=', row.id).execute();
+      await trx.deleteFrom('verify').where('userId', '=', id).execute();
 
       await trx.deleteFrom('session').where('userId', '=', id).execute();
 
