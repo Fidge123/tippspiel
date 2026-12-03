@@ -84,8 +84,9 @@ One bad ESPN response costs a run, not the site.
 
 ## The betting page
 
-Every bet is its own `<form method="post">`: two radios for the winner, a select for the stake, one submit.
-The doubler is a radio per game that belongs to a week-level form through the `form` attribute, because a form cannot be nested inside the per-game ones.
+Each week is one `<form method="post">` with a single OK button at its end: two radios per game for the winner, a text input for the stake, and one radio group for the doubler.
+CSS `:has(:checked)` shows the picked team and the doubler star as soon as they are clicked, so the page needs no script to give feedback.
+`saveWeek` writes only the games whose bet changed, so an untouched game that kicked off while the page was open does not fail as late.
 
 Every deadline is checked against the server clock and nothing else.
 `schedule.integration.test.ts` covers each rejection on its own: a late bet, a doubler moved onto or off a game that has started, removing one that has started, and a league the player is not a member of.

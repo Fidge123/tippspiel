@@ -178,34 +178,93 @@ describe('the betting page', () => {
   });
 });
 
-describe('a rejected bet', () => {
-  it('says so on the page instead of answering 200 with nothing', async () => {
+describe('saving a week', () => {
+  it('stores the bets and the doubler and returns to the week', async () => {
     const response = await app.request(
-      `${BASE}/bet`,
+      `${BASE}/week`,
       form({
-        game: started,
         league,
         week: WEEK,
-        winner: 'home',
-        pointDiff: '3',
+        [`winner-${upcoming}`]: 'home',
+        [`stake-${upcoming}`]: '4',
+        doubler: upcoming,
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(`${BASE}/#week-${WEEK}`);
+    expect(
+      await db()
+        .selectFrom('bet')
+        .select(['gameId', 'winner', 'pointDiff'])
+        .execute(),
+    ).toEqual([{ gameId: upcoming, winner: 'home', pointDiff: 4 }]);
+    expect(
+      await db().selectFrom('betDoubler').select('gameId').execute(),
+    ).toEqual([{ gameId: upcoming }]);
+  });
+
+  it('skips a game left empty', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, week: WEEK, [`stake-${upcoming}`]: '' }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
+  });
+
+  it('says so on the page when a bet comes after kickoff', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        week: WEEK,
+        [`winner-${started}`]: 'home',
+        [`stake-${started}`]: '3',
       }),
     );
 
     expect(response.status).toBe(400);
-    const html = await response.text();
-    expect(html).toContain('Zu spät');
+    expect(await response.text()).toContain('Zu spät');
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 
-  it('rejects a stake outside 1 to 5 and says which game', async () => {
+  it('does not fail an unchanged bet whose game has started', async () => {
+    await db()
+      .insertInto('bet')
+      .values({
+        gameId: started,
+        userId: alice,
+        leagueId: league,
+        winner: 'home',
+        pointDiff: 3,
+      })
+      .execute();
+
     const response = await app.request(
-      `${BASE}/bet`,
+      `${BASE}/week`,
       form({
-        game: upcoming,
         league,
         week: WEEK,
-        winner: 'home',
-        pointDiff: '9',
+        [`winner-${started}`]: 'home',
+        [`stake-${started}`]: '3',
+        [`winner-${upcoming}`]: 'away',
+        [`stake-${upcoming}`]: '2',
+      }),
+    );
+
+    expect(response.status).toBe(303);
+  });
+
+  it('rejects a stake outside 1 to 5 and says so', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        week: WEEK,
+        [`winner-${upcoming}`]: 'home',
+        [`stake-${upcoming}`]: '9',
       }),
     );
 
@@ -214,15 +273,24 @@ describe('a rejected bet', () => {
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 
+  it('rejects a stake without a team', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, week: WEEK, [`stake-${upcoming}`]: '3' }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
+  });
+
   it('rejects a winner that is neither home nor away', async () => {
     const response = await app.request(
-      `${BASE}/bet`,
+      `${BASE}/week`,
       form({
-        game: upcoming,
         league,
         week: WEEK,
-        winner: 'sideways',
-        pointDiff: '3',
+        [`winner-${upcoming}`]: 'sideways',
+        [`stake-${upcoming}`]: '3',
       }),
     );
 
@@ -230,34 +298,18 @@ describe('a rejected bet', () => {
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 
-  it('redirects on success rather than rendering', async () => {
+  it('says so when the doubler goes on a game that has started', async () => {
     const response = await app.request(
-      `${BASE}/bet`,
-      form({
-        game: upcoming,
-        league,
-        week: WEEK,
-        winner: 'home',
-        pointDiff: '3',
-      }),
-    );
-
-    expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(`${BASE}/#game-${upcoming}`);
-  });
-});
-
-describe('a rejected doubler', () => {
-  it('says so when the game has already started', async () => {
-    const response = await app.request(
-      `${BASE}/doubler`,
-      form({ game: started, league, week: WEEK }),
+      `${BASE}/week`,
+      form({ league, week: WEEK, doubler: started }),
     );
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('Zu spät');
   });
+});
 
+describe('a rejected doubler removal', () => {
   it('says so when there is nothing to remove', async () => {
     const response = await app.request(
       `${BASE}/doubler/remove`,

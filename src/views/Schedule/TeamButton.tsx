@@ -10,42 +10,44 @@ export const TeamLabel: FC<{ team: TeamView | undefined }> = ({ team }) => (
   </>
 );
 
+function teamColors(team: TeamView | undefined): string {
+  return [
+    team?.color1 ? `--team-color-1: #${team.color1}` : '',
+    team?.color2 ? `--team-color-2: #${team.color2}` : '',
+  ]
+    .filter(Boolean)
+    .join('; ');
+}
+
 export const TeamButton: FC<{
   team: TeamView | undefined;
+  gameId: string;
   side: 'home' | 'away';
   selected: boolean;
   disabled: boolean;
-}> = ({ team, side, selected, disabled }) => {
-  const style = selected
-    ? `border-color: #${team?.color2 ?? '000000'}ff; background-color: #${team?.color1 ?? 'ffffff'}aa`
-    : `border-color: #${team?.color1 ?? '000000'}ff`;
-
-  return (
-    <label class="team inline-block cursor-pointer" style={style}>
-      <input
-        type="radio"
-        name="winner"
-        value={side}
-        checked={selected}
-        disabled={disabled}
-        class="sr-only"
-        aria-label={team?.name ?? side}
+}> = ({ team, gameId, side, selected, disabled }) => (
+  <label class="team" style={teamColors(team)}>
+    <input
+      type="radio"
+      name={`winner-${gameId}`}
+      value={side}
+      checked={selected}
+      disabled={disabled}
+      class="sr-only"
+      aria-label={team?.name ?? side}
+    />
+    {team?.logo ? (
+      <img
+        src={`${imageUrl}${team.logo}`}
+        class="float-left"
+        alt=""
+        width="24"
+        height="24"
+        loading="lazy"
       />
-      {team?.logo ? (
-        <img
-          src={`${imageUrl}${team.logo}`}
-          class="float-left"
-          alt=""
-          width="24"
-          height="24"
-          loading="lazy"
-        />
-      ) : (
-        ''
-      )}
-      <span class={selected ? 'font-semibold text-gray-50' : ''}>
-        <TeamLabel team={team} />
-      </span>
-    </label>
-  );
-};
+    ) : (
+      ''
+    )}
+    <TeamLabel team={team} />
+  </label>
+);

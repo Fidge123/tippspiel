@@ -1,11 +1,8 @@
 import type { FC } from 'hono/jsx';
-import { basePath } from '../../config';
 import { gamePoints } from '../../scoring';
 import type { ScheduleGame, TeamView } from '../../schedule/query';
 import { IN_PROGRESS, Stats } from './Stats';
 import { TeamButton } from './TeamButton';
-
-const STAKES = [1, 2, 3, 4, 5];
 
 function pointsByPlayer(game: ScheduleGame): Map<string, number> {
   const allBets = game.stats.map((line) => ({ winner: line.winner }));
@@ -24,10 +21,24 @@ function pointsByPlayer(game: ScheduleGame): Map<string, number> {
   );
 }
 
+const Score: FC<{
+  value: number;
+  shown: boolean;
+  won: boolean;
+  wonMyBet: boolean;
+  inProgress: boolean;
+}> = ({ value, shown, won, wonMyBet, inProgress }) => (
+  <span
+    class={`sm:w-6 text-center m-auto ${won ? 'font-extrabold' : ''} ${
+      wonMyBet ? 'text-green-500' : ''
+    } ${inProgress ? 'italic' : ''}`}
+  >
+    {shown ? value : ''}
+  </span>
+);
+
 export const Matchup: FC<{
   game: ScheduleGame;
-  weekId: string;
-  leagueId: string;
   home: TeamView | undefined;
   away: TeamView | undefined;
   hidden: boolean;
@@ -37,8 +48,6 @@ export const Matchup: FC<{
   error?: string;
 }> = ({
   game,
-  weekId,
-  leagueId,
   home,
   away,
   hidden,
@@ -58,35 +67,30 @@ export const Matchup: FC<{
   if (game.status === 'STATUS_CANCELED') {
     return (
       <div class="py-1 w-fit" id={`game-${game.id}`}>
-        <div class="flex items-center w-16 sm:w-20">CANCELED</div>
+        <div class="flex items-center w-16 sm:w-20">Abgesagt</div>
       </div>
     );
   }
 
   return (
     <div class="py-1 w-fit" id={`game-${game.id}`}>
-      <form method="post" action={`${basePath}/bet`} class="flex items-start">
-        <input type="hidden" name="game" value={game.id} />
-        <input type="hidden" name="league" value={leagueId} />
-        <input type="hidden" name="week" value={weekId} />
-
+      <div class="flex">
         <TeamButton
           team={away}
+          gameId={game.id}
           side="away"
           selected={game.myWinner === 'away'}
           disabled={started}
         />
 
         <div class="flex items-center w-16 text-gray-700 sm:w-20 dark:text-gray-200">
-          <span
-            class={`sm:w-6 text-center m-auto ${awayWon ? 'font-extrabold' : ''} ${
-              final && game.myWinner === 'away' && awayWon
-                ? 'text-green-500'
-                : ''
-            } ${inProgress ? 'italic' : ''}`}
-          >
-            {showScore ? game.awayScore : ''}
-          </span>
+          <Score
+            value={game.awayScore}
+            shown={showScore}
+            won={awayWon}
+            wonMyBet={final && game.myWinner === 'away' && awayWon}
+            inProgress={inProgress}
+          />
           {started || doublerLocked ? (
             <span
               role="img"
@@ -95,58 +99,50 @@ export const Matchup: FC<{
               {isDoubled ? '🌟' : '@'}
             </span>
           ) : (
-            <label class="cursor-pointer" title="Doppler">
+            <label class="doubler group" title="Doppler">
               <input
                 type="radio"
-                form={`doubler-${weekId}`}
-                name="game"
+                name="doubler"
                 value={game.id}
                 checked={isDoubled}
                 class="sr-only"
                 aria-label={`Doppler auf ${away?.name ?? 'away'} gegen ${home?.name ?? 'home'}`}
               />
-              <span>{isDoubled ? '🌟' : '@'}</span>
+              <span class="group-has-checked:hidden">@</span>
+              <span class="hidden group-has-checked:inline">🌟</span>
             </label>
           )}
-          <span
-            class={`sm:w-6 text-center m-auto ${homeWon ? 'font-extrabold' : ''} ${
-              final && game.myWinner === 'home' && homeWon
-                ? 'text-green-500'
-                : ''
-            } ${inProgress ? 'italic' : ''}`}
-          >
-            {showScore ? game.homeScore : ''}
-          </span>
+          <Score
+            value={game.homeScore}
+            shown={showScore}
+            won={homeWon}
+            wonMyBet={final && game.myWinner === 'home' && homeWon}
+            inProgress={inProgress}
+          />
         </div>
 
         <TeamButton
           team={home}
+          gameId={game.id}
           side="home"
           selected={game.myWinner === 'home'}
           disabled={started}
         />
 
-        <select
-          name="pointDiff"
-          class="h-10 w-11 ml-1 p-px text-center border-gray-700 rounded"
+        <input
+          type="text"
+          name={`stake-${game.id}`}
+          value={game.myPointDiff ?? ''}
+          inputmode="numeric"
+          pattern="[1-5]"
+          maxlength={1}
+          autocomplete="off"
+          title="Einsatz zwischen 1 und 5"
+          class="h-10 w-11 ml-1 p-px text-center border-gray-700 rounded dark:disabled:bg-gray-600 dark:disabled:text-gray-100"
           disabled={started}
           aria-label="Einsatz"
-        >
-          {STAKES.map((stake) => (
-            <option value={stake} selected={game.myPointDiff === stake}>
-              {stake}
-            </option>
-          ))}
-        </select>
-
-        {started ? (
-          ''
-        ) : (
-          <button type="submit" class="ml-1 h-10">
-            OK
-          </button>
-        )}
-      </form>
+        />
+      </div>
 
       {error ? <p class="text-red-600">{error}</p> : ''}
 

@@ -187,3 +187,76 @@ export async function hiddenSettings(
     hideByDefault: settings.hideByDefault ?? true,
   };
 }
+
+export interface WeekBet {
+  gameId: string;
+  winner: 'home' | 'away';
+  pointDiff: number;
+}
+
+export type WriteError = Exclude<WriteResult, { ok: true }>['reason'];
+
+/** Writes only what differs from the stored bets, so an untouched game cannot fail as late. */
+export async function saveWeek(
+  userId: string,
+  leagueId: string,
+  weekId: string,
+  bets: WeekBet[],
+  doublerGameId: string | undefined,
+): Promise<Map<string, WriteError>> {
+  const errors = new Map<string, WriteError>();
+
+  const stored = new Map(
+    bets.length === 0
+      ? []
+      : (
+          await db()
+            .selectFrom('bet')
+            .select(['gameId', 'winner', 'pointDiff'])
+            .where('userId', '=', userId)
+            .where('leagueId', '=', leagueId)
+            .where(
+              'gameId',
+              'in',
+              bets.map((bet) => bet.gameId),
+            )
+            .execute()
+        ).map((row) => [row.gameId, row]),
+  );
+
+  for (const bet of bets) {
+    const before = stored.get(bet.gameId);
+    if (before?.winner === bet.winner && before.pointDiff === bet.pointDiff) {
+      continue;
+    }
+    const result = await setGameBet(
+      userId,
+      leagueId,
+      bet.gameId,
+      bet.winner,
+      bet.pointDiff,
+    );
+    if (!result.ok) {
+      errors.set(bet.gameId, result.reason);
+    }
+  }
+
+  if (doublerGameId) {
+    const current = await db()
+      .selectFrom('betDoubler')
+      .select('gameId')
+      .where('weekId', '=', weekId)
+      .where('userId', '=', userId)
+      .where('leagueId', '=', leagueId)
+      .executeTakeFirst();
+
+    if (current?.gameId !== doublerGameId) {
+      const result = await setDoubler(userId, leagueId, weekId, doublerGameId);
+      if (!result.ok) {
+        errors.set(doublerGameId, result.reason);
+      }
+    }
+  }
+
+  return errors;
+}

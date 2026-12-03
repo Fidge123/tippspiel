@@ -17,22 +17,28 @@ test.describe('The doubler, without JavaScript', () => {
     const upcoming = week(page, weeks.upcoming.id);
 
     await doublerToggle(game(page, games.upcomingFirst.id)).click();
-    await upcoming.getByRole('button', { name: 'Doppler setzen' }).click();
+    await upcoming.getByRole('button', { name: 'OK' }).click();
 
     await expect(
-      game(page, games.upcomingFirst.id).getByText(DOUBLER),
+      game(page, games.upcomingFirst.id)
+        .getByText(DOUBLER)
+        .filter({ visible: true }),
     ).toBeVisible();
 
     await doublerToggle(game(page, games.upcomingSecond.id)).click();
     await week(page, weeks.upcoming.id)
-      .getByRole('button', { name: 'Doppler setzen' })
+      .getByRole('button', { name: 'OK' })
       .click();
 
     await expect(
-      game(page, games.upcomingSecond.id).getByText(DOUBLER),
+      game(page, games.upcomingSecond.id)
+        .getByText(DOUBLER)
+        .filter({ visible: true }),
     ).toBeVisible();
     await expect(
-      game(page, games.upcomingFirst.id).getByText(DOUBLER),
+      game(page, games.upcomingFirst.id)
+        .getByText(DOUBLER)
+        .filter({ visible: true }),
     ).toHaveCount(0);
 
     await week(page, weeks.upcoming.id)
@@ -40,9 +46,11 @@ test.describe('The doubler, without JavaScript', () => {
       .click();
 
     await page.goto('./');
-    await expect(week(page, weeks.upcoming.id).getByText(DOUBLER)).toHaveCount(
-      0,
-    );
+    await expect(
+      week(page, weeks.upcoming.id)
+        .getByText(DOUBLER)
+        .filter({ visible: true }),
+    ).toHaveCount(0);
   });
 
   test('survives a reload', async ({ page }) => {
@@ -50,13 +58,15 @@ test.describe('The doubler, without JavaScript', () => {
 
     await doublerToggle(game(page, games.upcomingThird.id)).click();
     await week(page, weeks.upcoming.id)
-      .getByRole('button', { name: 'Doppler setzen' })
+      .getByRole('button', { name: 'OK' })
       .click();
 
     await page.goto('./');
 
     await expect(
-      game(page, games.upcomingThird.id).getByText(DOUBLER),
+      game(page, games.upcomingThird.id)
+        .getByText(DOUBLER)
+        .filter({ visible: true }),
     ).toBeVisible();
   });
 

@@ -2,6 +2,13 @@ import { games, teams, users, weeks } from '../harness/seed';
 import { activeLeague } from './app';
 import { expect, expectNoScript, login, pick, post, test } from './nojs';
 
+function save(page: import('@playwright/test').Page) {
+  return page
+    .locator(`[id="week-${weeks.upcoming.id}"]`)
+    .getByRole('button', { name: 'OK' })
+    .click();
+}
+
 test.describe('Betting, without JavaScript', () => {
   test('a bet on an upcoming game survives a reload', async ({ page }) => {
     await login(page, users.alice);
@@ -11,8 +18,8 @@ test.describe('Betting, without JavaScript', () => {
     await expectNoScript(page);
 
     await pick(game, teams.ravens.name).click();
-    await game.getByLabel('Einsatz').selectOption('3');
-    await game.getByRole('button', { name: 'OK' }).click();
+    await game.getByLabel('Einsatz').fill('3');
+    await save(page);
 
     await page.goto('./');
     const reloaded = page.locator(`[id="game-${games.upcomingFirst.id}"]`);
@@ -27,13 +34,13 @@ test.describe('Betting, without JavaScript', () => {
 
     const game = page.locator(`[id="game-${games.upcomingSecond.id}"]`);
     await pick(game, teams.steelers.name).click();
-    await game.getByLabel('Einsatz').selectOption('2');
-    await game.getByRole('button', { name: 'OK' }).click();
+    await game.getByLabel('Einsatz').fill('2');
+    await save(page);
 
     const again = page.locator(`[id="game-${games.upcomingSecond.id}"]`);
     await pick(again, teams.bengals.name).click();
-    await again.getByLabel('Einsatz').selectOption('5');
-    await again.getByRole('button', { name: 'OK' }).click();
+    await again.getByLabel('Einsatz').fill('5');
+    await save(page);
 
     await page.goto('./');
     const reloaded = page.locator(`[id="game-${games.upcomingSecond.id}"]`);
@@ -47,7 +54,11 @@ test.describe('Betting, without JavaScript', () => {
     await login(page, users.alice);
 
     const game = page.locator(`[id="game-${games.finishedFirst.id}"]`);
-    await expect(game.getByRole('button', { name: 'OK' })).toHaveCount(0);
+    await expect(
+      page
+        .locator(`[id="week-${weeks.finished.id}"]`)
+        .getByRole('button', { name: 'OK' }),
+    ).toHaveCount(0);
     await expect(game.getByLabel('Einsatz')).toBeDisabled();
   });
 
@@ -57,12 +68,11 @@ test.describe('Betting, without JavaScript', () => {
     await login(page, users.alice);
 
     // The form is gone once a game starts, so a stale page would post like this.
-    const response = await post(page, './bet', {
-      game: games.finishedFirst.id,
+    const response = await post(page, './week', {
       league: await activeLeague(page),
       week: weeks.finished.id,
-      winner: 'home',
-      pointDiff: '3',
+      [`winner-${games.finishedFirst.id}`]: 'away',
+      [`stake-${games.finishedFirst.id}`]: '5',
     });
 
     expect(response.status()).toBe(400);

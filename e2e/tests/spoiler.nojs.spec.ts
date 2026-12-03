@@ -42,13 +42,17 @@ test.describe('Spoiler protection, without JavaScript', () => {
     ).toContainText(String(homeScore));
   });
 
-  test('offers no toggle on a week that has not started', async ({ page }) => {
+  test('can be turned off before the week starts', async ({ page }) => {
     await login(page, users.alice);
+
+    await week(page, weeks.upcoming.id)
+      .getByRole('button', { name: /Spoilerschutz/ })
+      .click();
 
     await expect(
       week(page, weeks.upcoming.id).getByRole('button', {
         name: /Spoilerschutz/,
       }),
-    ).toHaveCount(0);
+    ).toHaveText('Spoilerschutz aus');
   });
 });

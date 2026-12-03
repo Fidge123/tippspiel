@@ -13,28 +13,61 @@ import { scheduleFor, teamsForSeason } from '../schedule/query';
 import {
   hiddenSettings,
   removeDoubler,
-  setDoubler,
-  setGameBet,
+  saveWeek,
   setHidden,
+  type WeekBet,
 } from '../schedule/writes';
 import { Layout } from '../views/Layout';
 import { Schedule } from '../views/Schedule/index';
 
 export const schedule = new Hono<{ Variables: Variables }>();
 
-const betForm = z.object({
-  game: z.string().min(1),
+const weekForm = z.object({
   league: z.string().min(1),
   week: z.string().min(1),
-  winner: z.enum(['home', 'away']),
-  pointDiff: z.coerce.number().int().min(1).max(5),
+  doubler: z.string().min(1).optional(),
 });
 
-const doublerForm = z.object({
-  game: z.string().min(1),
-  league: z.string().min(1),
-  week: z.string().min(1),
-});
+const winnerSchema = z.enum(['home', 'away']);
+const stakeSchema = z.coerce.number().int().min(1).max(5);
+
+/** Field names carry the game id, because one form holds every game of the week. */
+function betsOf(body: Record<string, unknown>): {
+  bets: WeekBet[];
+  invalid: string[];
+} {
+  const field = (prefix: string, gameId: string) => {
+    const value = body[`${prefix}${gameId}`];
+    return typeof value === 'string' ? value.trim() : '';
+  };
+  const gameIds = new Set(
+    Object.keys(body)
+      .filter((key) => key.startsWith('winner-') || key.startsWith('stake-'))
+      .map((key) => key.slice(key.indexOf('-') + 1)),
+  );
+
+  const bets: WeekBet[] = [];
+  const invalid: string[] = [];
+  for (const gameId of gameIds) {
+    const winner = field('winner-', gameId);
+    const stake = field('stake-', gameId);
+    if (!winner && !stake) {
+      continue;
+    }
+    const parsedWinner = winnerSchema.safeParse(winner);
+    const parsedStake = stakeSchema.safeParse(stake);
+    if (parsedWinner.success && parsedStake.success) {
+      bets.push({
+        gameId,
+        winner: parsedWinner.data,
+        pointDiff: parsedStake.data,
+      });
+    } else {
+      invalid.push(gameId);
+    }
+  }
+  return { bets, invalid };
+}
 
 const removeForm = z.object({
   league: z.string().min(1),
@@ -105,49 +138,29 @@ const back = (
   anchor: string,
 ) => c.redirect(`${basePath}/${anchor}`, 303);
 
-schedule.post(
-  '/bet',
-  requireUser,
-  zValidator('form', betForm, async (result, c) => {
-    if (result.success) {
-      return undefined;
-    }
-    const game = (await c.req.parseBody()).game;
-    return renderSchedule(
-      c as unknown as Ctx,
-      new Map([[String(game ?? ''), MESSAGES.form]]),
-      400,
-    );
-  }),
-  async (c) => {
-    const { game, league, winner, pointDiff } = c.req.valid('form');
-    const user = c.get('user');
-    const result = await setGameBet(user.id, league, game, winner, pointDiff);
-    if (!result.ok) {
-      return renderSchedule(c, new Map([[game, MESSAGES[result.reason]]]), 400);
-    }
+schedule.post('/week', requireUser, async (c) => {
+  const body = await c.req.parseBody();
+  const form = weekForm.safeParse(body);
+  if (!form.success) {
+    return c.redirect(`${basePath}/`, 303);
+  }
 
-    return back(c, `#game-${game}`);
-  },
-);
+  const { league, week, doubler } = form.data;
+  const { bets, invalid } = betsOf(body);
+  const failed = await saveWeek(c.get('user').id, league, week, bets, doubler);
 
-schedule.post(
-  '/doubler',
-  requireUser,
-  zValidator('form', doublerForm, (result, c) =>
-    result.success ? undefined : c.redirect(`${basePath}/`, 303),
-  ),
-  async (c) => {
-    const { game, league, week } = c.req.valid('form');
-    const user = c.get('user');
-    const result = await setDoubler(user.id, league, week, game);
-    if (!result.ok) {
-      return renderSchedule(c, new Map([[game, MESSAGES[result.reason]]]), 400);
-    }
-
+  if (invalid.length === 0 && failed.size === 0) {
     return back(c, `#week-${week}`);
-  },
-);
+  }
+
+  const errors = new Map<string, string>(
+    invalid.map((gameId) => [gameId, MESSAGES.form]),
+  );
+  for (const [gameId, reason] of failed) {
+    errors.set(gameId, MESSAGES[reason]);
+  }
+  return renderSchedule(c, errors, 400);
+});
 
 schedule.post(
   '/doubler/remove',
