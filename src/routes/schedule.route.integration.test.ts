@@ -269,17 +269,22 @@ describe('saving a week', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('Einsatz zwischen 1 und 5');
+    const html = await response.text();
+    expect(html).toContain('Bitte gib einen Einsatz zwischen 1 und 5 ein.');
+    expect(html).not.toContain('Bitte wähle ein Team');
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 
-  it('rejects a stake without a team', async () => {
+  it('rejects a stake without a team and asks for the team', async () => {
     const response = await app.request(
       `${BASE}/week`,
       form({ league, week: WEEK, [`stake-${upcoming}`]: '3' }),
     );
 
     expect(response.status).toBe(400);
+    const html = await response.text();
+    expect(html).toContain('Bitte wähle ein Team');
+    expect(html).not.toContain('Bitte gib einen Einsatz');
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 

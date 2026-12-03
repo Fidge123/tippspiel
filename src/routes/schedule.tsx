@@ -28,13 +28,15 @@ const weekForm = z.object({
   doubler: z.string().min(1).optional(),
 });
 
+type FormError = 'no-team' | 'stake' | 'invalid';
+
 const winnerSchema = z.enum(['home', 'away']);
 const stakeSchema = z.coerce.number().int().min(1).max(5);
 
 /** Field names carry the game id, because one form holds every game of the week. */
 function betsOf(body: Record<string, unknown>): {
   bets: WeekBet[];
-  invalid: string[];
+  invalid: Map<string, FormError>;
 } {
   const field = (prefix: string, gameId: string) => {
     const value = body[`${prefix}${gameId}`];
@@ -47,7 +49,7 @@ function betsOf(body: Record<string, unknown>): {
   );
 
   const bets: WeekBet[] = [];
-  const invalid: string[] = [];
+  const invalid = new Map<string, FormError>();
   for (const gameId of gameIds) {
     const winner = field('winner-', gameId);
     const stake = field('stake-', gameId);
@@ -62,8 +64,12 @@ function betsOf(body: Record<string, unknown>): {
         winner: parsedWinner.data,
         pointDiff: parsedStake.data,
       });
+    } else if (!winner) {
+      invalid.set(gameId, 'no-team');
+    } else if (!parsedWinner.success) {
+      invalid.set(gameId, 'invalid');
     } else {
-      invalid.push(gameId);
+      invalid.set(gameId, 'stake');
     }
   }
   return { bets, invalid };
@@ -88,7 +94,8 @@ const MESSAGES = {
   invalid: 'Diese Eingabe passt nicht zu diesem Spiel.',
   'not-a-member': 'Du bist kein Mitglied dieser Liga.',
   'no-doubler': 'Für diese Woche ist kein Doppler gesetzt.',
-  form: 'Bitte wähle ein Team und einen Einsatz zwischen 1 und 5.',
+  'no-team': 'Bitte wähle ein Team für deinen Einsatz.',
+  stake: 'Bitte gib einen Einsatz zwischen 1 und 5 ein.',
 } as const;
 
 type Ctx = Context<{ Variables: AuthedVariables }>;
@@ -149,12 +156,12 @@ schedule.post('/week', requireUser, async (c) => {
   const { bets, invalid } = betsOf(body);
   const failed = await saveWeek(c.get('user').id, league, week, bets, doubler);
 
-  if (invalid.length === 0 && failed.size === 0) {
+  if (invalid.size === 0 && failed.size === 0) {
     return back(c, `#week-${week}`);
   }
 
   const errors = new Map<string, string>(
-    invalid.map((gameId) => [gameId, MESSAGES.form]),
+    [...invalid].map(([gameId, reason]) => [gameId, MESSAGES[reason]]),
   );
   for (const [gameId, reason] of failed) {
     errors.set(gameId, MESSAGES[reason]);
