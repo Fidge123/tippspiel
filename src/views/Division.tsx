@@ -28,7 +28,7 @@ const Logo: FC<{ team: DivisionTeam }> = ({ team }) =>
   );
 
 const Record: FC<{ team: DivisionTeam }> = ({ team }) => (
-  <span>
+  <span class="flex-1 px-1 text-center truncate">
     <span class="font-semibold">{team.name}</span>
     {` ${team.wins ?? 0}-${team.losses ?? 0}${(team.ties ?? 0) > 0 ? `-${team.ties}` : ''}`}
   </span>
@@ -62,7 +62,7 @@ const DivisionSection: FC<{
             <Logo team={team} />
             <Record team={team} />
             {closed ? (
-              <span class="px-1">
+              <span class="w-8 shrink-0 pr-1 text-right">
                 {pick
                   ? order.indexOf(team.id) === index
                     ? '✅'
@@ -70,7 +70,7 @@ const DivisionSection: FC<{
                   : ''}
               </span>
             ) : (
-              <span class="space-x-0.5">
+              <span class="shrink-0 space-x-0.5">
                 <button
                   type="submit"
                   name="move"
