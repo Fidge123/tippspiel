@@ -185,10 +185,10 @@ describe('saving a week', () => {
       `${BASE}/week`,
       form({
         league,
-        week: WEEK,
+        action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'home',
         [`stake-${upcoming}`]: '4',
-        doubler: upcoming,
+        [`doubler-${WEEK}`]: upcoming,
       }),
     );
 
@@ -208,7 +208,7 @@ describe('saving a week', () => {
   it('skips a game left empty', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, week: WEEK, [`stake-${upcoming}`]: '' }),
+      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '' }),
     );
 
     expect(response.status).toBe(303);
@@ -220,7 +220,7 @@ describe('saving a week', () => {
       `${BASE}/week`,
       form({
         league,
-        week: WEEK,
+        action: `save:${WEEK}`,
         [`winner-${started}`]: 'home',
         [`stake-${started}`]: '3',
       }),
@@ -247,7 +247,7 @@ describe('saving a week', () => {
       `${BASE}/week`,
       form({
         league,
-        week: WEEK,
+        action: `save:${WEEK}`,
         [`winner-${started}`]: 'home',
         [`stake-${started}`]: '3',
         [`winner-${upcoming}`]: 'away',
@@ -263,7 +263,7 @@ describe('saving a week', () => {
       `${BASE}/week`,
       form({
         league,
-        week: WEEK,
+        action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'home',
         [`stake-${upcoming}`]: '9',
       }),
@@ -276,10 +276,21 @@ describe('saving a week', () => {
     expect(await db().selectFrom('bet').selectAll().execute()).toEqual([]);
   });
 
+  it('shows a rejected stake again so it can be corrected', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '4' }),
+    );
+
+    const html = await response.text();
+    expect(html).toMatch(new RegExp(`name="stake-${upcoming}"[^>]*value="4"`));
+    expect(html).toContain('data-unsaved');
+  });
+
   it('rejects a stake without a team and asks for the team', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, week: WEEK, [`stake-${upcoming}`]: '3' }),
+      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '3' }),
     );
 
     expect(response.status).toBe(400);
@@ -294,7 +305,7 @@ describe('saving a week', () => {
       `${BASE}/week`,
       form({
         league,
-        week: WEEK,
+        action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'sideways',
         [`stake-${upcoming}`]: '3',
       }),
@@ -307,7 +318,7 @@ describe('saving a week', () => {
   it('says so when the doubler goes on a game that has started', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, week: WEEK, doubler: started }),
+      form({ league, action: `save:${WEEK}`, [`doubler-${WEEK}`]: started }),
     );
 
     expect(response.status).toBe(400);
@@ -318,11 +329,135 @@ describe('saving a week', () => {
 describe('a rejected doubler removal', () => {
   it('says so when there is nothing to remove', async () => {
     const response = await app.request(
-      `${BASE}/doubler/remove`,
-      form({ league, week: WEEK }),
+      `${BASE}/week`,
+      form({ league, action: `remove-doubler:${WEEK}` }),
     );
 
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('kein Doppler');
+  });
+});
+
+describe('the other buttons on the betting page', () => {
+  const pick = () => ({
+    [`winner-${upcoming}`]: 'away',
+    [`stake-${upcoming}`]: '2',
+  });
+
+  async function storedBets() {
+    return db()
+      .selectFrom('bet')
+      .select(['gameId', 'winner', 'pointDiff'])
+      .execute();
+  }
+
+  it('saves what was entered when spoiler protection is toggled', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: `hidden:${WEEK}:off`,
+        ...pick(),
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(`${BASE}/#week-${WEEK}`);
+    expect(await storedBets()).toEqual([
+      { gameId: upcoming, winner: 'away', pointDiff: 2 },
+    ]);
+    const user = await db()
+      .selectFrom('user')
+      .select('settings')
+      .where('id', '=', alice)
+      .executeTakeFirstOrThrow();
+    expect(user.settings).toMatchObject({ hidden: { [WEEK]: false } });
+  });
+
+  it('saves what was entered when the doubler is removed', async () => {
+    await db()
+      .insertInto('betDoubler')
+      .values({
+        gameId: upcoming,
+        userId: alice,
+        leagueId: league,
+        weekId: WEEK,
+      })
+      .execute();
+
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: `remove-doubler:${WEEK}`,
+        [`doubler-${WEEK}`]: upcoming,
+        ...pick(),
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(await storedBets()).toEqual([
+      { gameId: upcoming, winner: 'away', pointDiff: 2 },
+    ]);
+    expect(await db().selectFrom('betDoubler').selectAll().execute()).toEqual(
+      [],
+    );
+  });
+
+  it('returns Enter in a stake field to the week of the saved bet', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, action: 'save', ...pick() }),
+    );
+
+    expect(response.headers.get('location')).toBe(`${BASE}/#week-${WEEK}`);
+  });
+
+  it('returns to the current week when nothing changed', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, action: 'save' }),
+    );
+
+    expect(response.headers.get('location')).toBe(`${BASE}/#current`);
+  });
+});
+
+describe("other players' bets", () => {
+  beforeEach(async () => {
+    await db()
+      .insertInto('bet')
+      .values({
+        gameId: started,
+        userId: alice,
+        leagueId: league,
+        winner: 'home',
+        pointDiff: 3,
+      })
+      .execute();
+  });
+
+  it('stay hidden after kickoff until the game is reported as started', async () => {
+    await db()
+      .updateTable('game')
+      .set({ status: 'STATUS_SCHEDULED' })
+      .where('id', '=', started)
+      .execute();
+
+    const response = await app.request(`${BASE}/`, { headers: { cookie } });
+
+    expect(await response.text()).not.toContain('<span>alice</span>');
+  });
+
+  it('show once the game is reported as started', async () => {
+    await db()
+      .updateTable('game')
+      .set({ status: 'STATUS_IN_PROGRESS' })
+      .where('id', '=', started)
+      .execute();
+
+    const response = await app.request(`${BASE}/`, { headers: { cookie } });
+
+    expect(await response.text()).toContain('<span>alice</span>');
   });
 });

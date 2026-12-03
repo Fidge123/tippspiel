@@ -21,7 +21,12 @@ export const OverviewTable: FC<{ entries: LeaderboardEntry[] }> = ({
         <th scope="col" class="hidden sm:table-cell">
           Divisions
         </th>
-        <th scope="col">SB</th>
+        <th scope="col" class="sm:hidden" title="Champion">
+          🏆
+        </th>
+        <th scope="col" class="hidden sm:table-cell">
+          Champion
+        </th>
         <th scope="col">Summe</th>
       </tr>
     </thead>

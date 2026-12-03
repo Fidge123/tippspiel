@@ -1,8 +1,14 @@
 import type { FC } from 'hono/jsx';
 import { gamePoints } from '../../scoring';
-import type { ScheduleGame, TeamView } from '../../schedule/query';
-import { IN_PROGRESS, Stats } from './Stats';
+import {
+  IN_PROGRESS,
+  REVEALED,
+  type ScheduleGame,
+  type TeamView,
+} from '../../schedule/query';
+import { Stats } from './Stats';
 import { TeamButton } from './TeamButton';
+import type { Draft } from './Week';
 
 function pointsByPlayer(game: ScheduleGame): Map<string, number> {
   const allBets = game.stats.map((line) => ({ winner: line.winner }));
@@ -39,6 +45,7 @@ const Score: FC<{
 
 export const Matchup: FC<{
   game: ScheduleGame;
+  weekId: string;
   home: TeamView | undefined;
   away: TeamView | undefined;
   hidden: boolean;
@@ -46,8 +53,10 @@ export const Matchup: FC<{
   doublerLocked: boolean;
   now: Date;
   error?: string;
+  draft?: Draft;
 }> = ({
   game,
+  weekId,
   home,
   away,
   hidden,
@@ -55,108 +64,121 @@ export const Matchup: FC<{
   doublerLocked,
   now,
   error,
+  draft,
 }) => {
   const started = now >= game.date;
+  const revealed = started && REVEALED.includes(game.status);
   const inProgress = IN_PROGRESS.includes(game.status);
   const final = game.status === 'STATUS_FINAL';
   const showScore = !hidden && (inProgress || final);
   const homeWon = game.homeScore > game.awayScore;
   const awayWon = game.awayScore > game.homeScore;
   const isDoubled = doublerGameId === game.id;
-
-  if (game.status === 'STATUS_CANCELED') {
-    return (
-      <div class="py-1 w-fit" id={`game-${game.id}`}>
-        <div class="flex items-center w-16 sm:w-20">Abgesagt</div>
-      </div>
-    );
-  }
+  const winner = draft ? draft.winner : game.myWinner;
+  const stake = draft ? draft.stake : (game.myPointDiff ?? '');
 
   return (
-    <div class="py-1 w-fit" id={`game-${game.id}`}>
+    <div
+      class="matchup py-1 w-fit"
+      id={`game-${game.id}`}
+      data-unsaved={draft ? '' : undefined}
+    >
       <div class="flex">
         <TeamButton
           team={away}
           gameId={game.id}
           side="away"
-          selected={game.myWinner === 'away'}
+          selected={winner === 'away'}
           disabled={started}
         />
 
-        <div class="flex items-center w-16 text-gray-700 sm:w-20 dark:text-gray-200">
-          <Score
-            value={game.awayScore}
-            shown={showScore}
-            won={awayWon}
-            wonMyBet={final && game.myWinner === 'away' && awayWon}
-            inProgress={inProgress}
-          />
-          {started || doublerLocked ? (
-            <span
-              role="img"
-              aria-label={isDoubled ? 'Doppler' : 'kein Doppler'}
-            >
-              {isDoubled ? '🌟' : '@'}
-            </span>
-          ) : (
-            <label class="doubler group" title="Doppler">
-              <input
-                type="radio"
-                name="doubler"
-                value={game.id}
-                checked={isDoubled}
-                class="sr-only"
-                aria-label={`Doppler auf ${away?.name ?? 'away'} gegen ${home?.name ?? 'home'}`}
-              />
-              <span class="group-has-checked:hidden">@</span>
-              <span class="hidden group-has-checked:inline">🌟</span>
-            </label>
-          )}
-          <Score
-            value={game.homeScore}
-            shown={showScore}
-            won={homeWon}
-            wonMyBet={final && game.myWinner === 'home' && homeWon}
-            inProgress={inProgress}
-          />
-        </div>
+        {game.status === 'STATUS_CANCELED' ? (
+          <div class="flex items-center justify-center w-16 text-xs sm:w-20 sm:text-sm">
+            CANCELED
+          </div>
+        ) : (
+          <div class="flex items-center w-16 text-gray-700 sm:w-20 dark:text-gray-200">
+            <Score
+              value={game.awayScore}
+              shown={showScore}
+              won={awayWon}
+              wonMyBet={final && game.myWinner === 'away' && awayWon}
+              inProgress={inProgress}
+            />
+            {started || doublerLocked ? (
+              <span
+                role="img"
+                aria-label={isDoubled ? 'Doppler' : 'kein Doppler'}
+              >
+                {isDoubled ? '🌟' : '@'}
+              </span>
+            ) : (
+              <label class="doubler group" title="Doppler">
+                <input
+                  type="radio"
+                  name={`doubler-${weekId}`}
+                  value={game.id}
+                  checked={isDoubled}
+                  class="sr-only"
+                  aria-label={`Doppler auf ${away?.name ?? 'away'} gegen ${home?.name ?? 'home'}`}
+                />
+                <span class="group-has-checked:hidden">@</span>
+                <span class="hidden group-has-checked:inline">🌟</span>
+              </label>
+            )}
+            <Score
+              value={game.homeScore}
+              shown={showScore}
+              won={homeWon}
+              wonMyBet={final && game.myWinner === 'home' && homeWon}
+              inProgress={inProgress}
+            />
+          </div>
+        )}
 
         <TeamButton
           team={home}
           gameId={game.id}
           side="home"
-          selected={game.myWinner === 'home'}
+          selected={winner === 'home'}
           disabled={started}
         />
 
         <input
           type="text"
           name={`stake-${game.id}`}
-          value={game.myPointDiff ?? ''}
+          value={stake}
           inputmode="numeric"
           pattern="[1-5]"
           maxlength={1}
           autocomplete="off"
           title="Einsatz zwischen 1 und 5"
-          class="h-10 w-11 ml-1 p-px text-center border-gray-700 rounded dark:disabled:bg-gray-600 dark:disabled:text-gray-100"
+          class="stake h-10 w-11 ml-1 p-px text-center border-gray-700 rounded dark:disabled:bg-gray-600 dark:disabled:text-gray-100"
           disabled={started}
           aria-label="Einsatz"
         />
+
+        <label
+          class="details-toggle flex items-center justify-end w-6 h-10 p-1 cursor-pointer"
+          title="Details"
+        >
+          <input type="checkbox" class="sr-only" aria-label="Details" />
+          <span class="chevron inline-block h-2 w-2 p-0.5 border-r-2 border-b-2 border-black dark:border-gray-200" />
+        </label>
       </div>
 
       {error ? <p class="text-red-600">{error}</p> : ''}
 
-      <details>
-        <summary class="cursor-pointer text-xs">Details</summary>
+      <div class="stats">
         <Stats
           game={game}
           home={home}
           away={away}
           hidden={hidden}
-          started={started}
+          revealed={revealed}
           points={pointsByPlayer(game)}
         />
-      </details>
+      </div>
     </div>
   );
 };

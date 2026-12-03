@@ -196,15 +196,18 @@ export interface WeekBet {
 
 export type WriteError = Exclude<WriteResult, { ok: true }>['reason'];
 
-/** Writes only what differs from the stored bets, so an untouched game cannot fail as late. */
-export async function saveWeek(
+/**
+ * Writes only what differs from the stored bets and doublers, so an untouched game cannot fail as late.
+ * `doublers` maps a week to the game its doubler should be on.
+ */
+export async function saveBets(
   userId: string,
   leagueId: string,
-  weekId: string,
   bets: WeekBet[],
-  doublerGameId: string | undefined,
-): Promise<Map<string, WriteError>> {
+  doublers: Map<string, string>,
+): Promise<{ errors: Map<string, WriteError>; saved: string[] }> {
   const errors = new Map<string, WriteError>();
+  const saved: string[] = [];
 
   const stored = new Map(
     bets.length === 0
@@ -236,27 +239,48 @@ export async function saveWeek(
       bet.winner,
       bet.pointDiff,
     );
-    if (!result.ok) {
+    if (result.ok) {
+      saved.push(bet.gameId);
+    } else {
       errors.set(bet.gameId, result.reason);
     }
   }
 
-  if (doublerGameId) {
-    const current = await db()
-      .selectFrom('betDoubler')
-      .select('gameId')
-      .where('weekId', '=', weekId)
-      .where('userId', '=', userId)
-      .where('leagueId', '=', leagueId)
-      .executeTakeFirst();
+  if (doublers.size > 0) {
+    const current = new Map(
+      (
+        await db()
+          .selectFrom('betDoubler')
+          .select(['weekId', 'gameId'])
+          .where('userId', '=', userId)
+          .where('leagueId', '=', leagueId)
+          .where('weekId', 'in', [...doublers.keys()])
+          .execute()
+      ).map((row) => [row.weekId, row.gameId]),
+    );
 
-    if (current?.gameId !== doublerGameId) {
-      const result = await setDoubler(userId, leagueId, weekId, doublerGameId);
-      if (!result.ok) {
-        errors.set(doublerGameId, result.reason);
+    for (const [weekId, gameId] of doublers) {
+      if (current.get(weekId) === gameId) {
+        continue;
+      }
+      const result = await setDoubler(userId, leagueId, weekId, gameId);
+      if (result.ok) {
+        saved.push(gameId);
+      } else {
+        errors.set(gameId, result.reason);
       }
     }
   }
 
-  return errors;
+  return { errors, saved };
+}
+
+export async function weekOfGame(gameId: string): Promise<string | undefined> {
+  const row = await db()
+    .selectFrom('game')
+    .select('weekId')
+    .where('id', '=', gameId)
+    .executeTakeFirst();
+
+  return row?.weekId ?? undefined;
 }

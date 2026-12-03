@@ -79,6 +79,48 @@ test.describe('Betting, without JavaScript', () => {
     expect(await response.text()).toContain('Zu spät');
   });
 
+  test('says a pick is unsaved until OK is pressed', async ({ page }) => {
+    await login(page, users.alice);
+    const upcoming = page.locator(`[id="week-${weeks.upcoming.id}"]`);
+    const note = upcoming.getByText('Änderungen noch nicht gespeichert');
+
+    await expect(note).toBeHidden();
+    const game = page.locator(`[id="game-${games.upcomingThird.id}"]`);
+    await pick(game, teams.cowboys.name).click();
+    await expect(note).toBeVisible();
+    await game.getByLabel('Einsatz').fill('2');
+
+    await save(page);
+    await expect(note).toBeHidden();
+  });
+
+  test('keeps a pick when spoiler protection is toggled', async ({ page }) => {
+    await login(page, users.alice);
+
+    const game = page.locator(`[id="game-${games.upcomingThird.id}"]`);
+    await pick(game, teams.eagles.name).click();
+    await game.getByLabel('Einsatz').fill('4');
+    const toggle = page
+      .locator(`[id="week-${weeks.upcoming.id}"]`)
+      .getByRole('button', { name: /Spoilerschutz/ });
+    await toggle.click();
+
+    const reloaded = page.locator(`[id="game-${games.upcomingThird.id}"]`);
+    await expect(reloaded.getByLabel('Einsatz')).toHaveValue('4');
+    // The spoiler suite expects this week's protection still on.
+    await toggle.click();
+    await expect(toggle).toHaveText('Spoilerschutz an');
+  });
+
+  test('opens the details of a game without a script', async ({ page }) => {
+    await login(page, users.alice);
+
+    const game = page.locator(`[id="game-${games.upcomingFirst.id}"]`);
+    await expect(game.getByText(/Stimmen?$/).first()).toBeHidden();
+    await game.locator('label[title="Details"]').click();
+    await expect(game.getByText(/Stimmen?$/).first()).toBeVisible();
+  });
+
   test('the week label and byes render', async ({ page }) => {
     await login(page, users.alice);
 

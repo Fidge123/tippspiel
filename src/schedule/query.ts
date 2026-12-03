@@ -1,6 +1,15 @@
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { db } from '../db/kysely';
 
+export const IN_PROGRESS = [
+  'STATUS_IN_PROGRESS',
+  'STATUS_HALFTIME',
+  'STATUS_END_PERIOD',
+];
+
+/** Other players' bets stay hidden until ESPN reports the game as started, not merely past kickoff. */
+export const REVEALED = [...IN_PROGRESS, 'STATUS_FINAL'];
+
 export interface TeamView {
   id: string;
   name: string;
@@ -160,6 +169,7 @@ export async function scheduleFor(
                 .innerJoin('user', 'user.id', 'bet.userId')
                 .whereRef('bet.gameId', '=', 'game.id')
                 .where('bet.leagueId', '=', leagueId)
+                .where('game.status', 'in', REVEALED)
                 .select((b) => [
                   'user.name as name',
                   'bet.winner as winner',

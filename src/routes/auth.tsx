@@ -1,5 +1,5 @@
 import { zValidator } from '@hono/zod-validator';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import {
   clearAuthCookies,
@@ -37,6 +37,12 @@ const tokenPair = z.object({ id: z.string().min(1), token: z.string().min(1) });
 
 export const auth = new Hono<{ Variables: Variables }>();
 
+/** The validator has already consumed the body; Hono caches it, so it can be read again. */
+async function submitted(c: Context, field: string): Promise<string> {
+  const value = (await c.req.parseBody())[field];
+  return typeof value === 'string' ? value : '';
+}
+
 auth.get('/login', (c) =>
   c.get('user')
     ? c.redirect(`${basePath}/`, 303)
@@ -50,12 +56,15 @@ auth.get('/login', (c) =>
 auth.post(
   '/login',
   rateLimit('login', 10),
-  zValidator('form', credentials, (result, c) =>
+  zValidator('form', credentials, async (result, c) =>
     result.success
       ? undefined
       : c.html(
           <Layout title="Einloggen" loginAction="register">
-            <Login error="E-Mail oder Passwort ist ungültig." />
+            <Login
+              error="E-Mail oder Passwort ist ungültig."
+              email={await submitted(c, 'email')}
+            />
           </Layout>,
           400,
         ),
@@ -67,7 +76,7 @@ auth.post(
     if (!user) {
       return c.html(
         <Layout title="Einloggen" loginAction="register">
-          <Login error="E-Mail oder Passwort ist falsch." />
+          <Login error="E-Mail oder Passwort ist falsch." email={email} />
         </Layout>,
         401,
       );
@@ -79,7 +88,7 @@ auth.post(
     );
     await setSessionCookie(c, session.id, session.expiresAt);
 
-    return c.redirect(`${basePath}/`, 303);
+    return c.redirect(`${basePath}/#current`, 303);
   },
 );
 
@@ -106,12 +115,16 @@ auth.get('/register', (c) =>
 auth.post(
   '/register',
   rateLimit('register', 3),
-  zValidator('form', registration, (result, c) =>
+  zValidator('form', registration, async (result, c) =>
     result.success
       ? undefined
       : c.html(
           <Layout title="Registrieren">
-            <Register error="Bitte prüfe Name, E-Mail und ein Passwort mit mindestens 8 Zeichen." />
+            <Register
+              error="Bitte prüfe Name, E-Mail und ein Passwort mit mindestens 8 Zeichen."
+              name={await submitted(c, 'name')}
+              email={await submitted(c, 'email')}
+            />
           </Layout>,
           400,
         ),
@@ -123,7 +136,11 @@ auth.post(
     if (!created) {
       return c.html(
         <Layout title="Registrieren">
-          <Register error="Es existiert bereits ein Konto mit dieser E-Mail." />
+          <Register
+            error="Es existiert bereits ein Konto mit dieser E-Mail."
+            name={name}
+            email={email}
+          />
         </Layout>,
         409,
       );
@@ -157,7 +174,11 @@ auth.post(
 
       return c.html(
         <Layout title="Registrieren">
-          <Register error="Die Bestätigungs-E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal." />
+          <Register
+            error="Die Bestätigungs-E-Mail konnte nicht verschickt werden. Bitte versuche es später noch einmal."
+            name={name}
+            email={email}
+          />
         </Layout>,
         502,
       );
@@ -225,15 +246,21 @@ auth.post(
 auth.post(
   '/reset/request',
   rateLimit('reset-request', 10),
-  zValidator('form', z.object({ email: z.string().email() }), (result, c) =>
-    result.success
-      ? undefined
-      : c.html(
-          <Layout title="Einloggen" loginAction="register">
-            <Login error="Bitte gib zuerst deine E-Mail-Adresse ein." />
-          </Layout>,
-          400,
-        ),
+  zValidator(
+    'form',
+    z.object({ email: z.string().email() }),
+    async (result, c) =>
+      result.success
+        ? undefined
+        : c.html(
+            <Layout title="Einloggen" loginAction="register">
+              <Login
+                error="Bitte gib zuerst deine E-Mail-Adresse ein."
+                email={await submitted(c, 'email')}
+              />
+            </Layout>,
+            400,
+          ),
   ),
   async (c) => {
     const { email } = c.req.valid('form');

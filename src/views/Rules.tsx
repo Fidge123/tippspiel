@@ -112,10 +112,16 @@ export const Rules: FC = () => (
           richtigen Tipps ein Extrapunkt gutgeschrieben.
         </li>
         <li>
-          Jeder Spieler kann wöchentlich einen Doppler (🌟) setzen. Der Doppler
-          verdoppelt gutgeschriebene Punkte bei einem korrekten Tipp.
+          Jeder Spieler kann wöchentlich einen Doppler (🌟) durch Klick auf das
+          "@" setzen. Der Doppler verdoppelt gutgeschriebene Punkte bei einem
+          korrekten Tipp.
         </li>
       </ul>
+      <p>
+        Tipps und Doppler werden erst mit dem OK-Button am Ende der Woche
+        gespeichert. Solange etwas nicht gespeichert ist, steht neben dem
+        OK-Button ein Hinweis.
+      </p>
       <p>
         Es kann zu jeder Zeit die Anzahl der eingetragenen Tipps pro Team
         gesehen werden. Die Namen und der Einsatz der Spieler wird nach

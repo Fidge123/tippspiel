@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { serveStatic } from 'hono/bun';
 import { csrf } from 'hono/csrf';
 import { secureHeaders } from 'hono/secure-headers';
@@ -70,6 +71,27 @@ app.route('/', account);
 app.route('/', leagues);
 app.route('/', division);
 app.route('/', rules);
+
+app.onError((error, c) => {
+  if (error instanceof HTTPException) {
+    return error.getResponse();
+  }
+  console.error(error);
+  // A reload of a failed POST would send it again, so the link goes to the page instead.
+  const retry = c.req.method === 'GET' ? c.req.path : `${basePath}/`;
+
+  return c.html(
+    <Layout title="Fehler" user={c.get('user')}>
+      <div class="flex flex-col items-center justify-center h-60">
+        <p class="p-4">Ein Fehler ist aufgetreten.</p>
+        <a href={retry} class="button">
+          Seite neu laden
+        </a>
+      </div>
+    </Layout>,
+    500,
+  );
+});
 
 app.get('/impressum', (c) =>
   c.html(

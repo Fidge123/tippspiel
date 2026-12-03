@@ -1,9 +1,10 @@
 import type { FC } from 'hono/jsx';
 import { basePath } from '../config';
 
-export const Login: FC<{ error?: string; notice?: string }> = ({
+export const Login: FC<{ error?: string; notice?: string; email?: string }> = ({
   error,
   notice,
+  email,
 }) => (
   <div class="flex flex-col items-center">
     <h1 class="my-4 font-bold">Mit bestehendem Konto einloggen:</h1>
@@ -19,6 +20,7 @@ export const Login: FC<{ error?: string; notice?: string }> = ({
           name="email"
           class="px-2"
           type="email"
+          value={email ?? ''}
           required
         />
       </div>

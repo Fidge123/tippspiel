@@ -6,7 +6,7 @@ const Controls: FC<{
   league: LeagueView;
   member: LeagueView['members'][0];
 }> = ({ league, member }) => (
-  <form method="post" class="inline space-x-1">
+  <form method="post" class="admin-only inline space-x-1">
     <input type="hidden" name="league" value={league.id} />
     <input type="hidden" name="user" value={member.id} />
     {member.isAdmin ? (
@@ -24,16 +24,20 @@ const Controls: FC<{
   </form>
 );
 
-const Row: FC<{ league: LeagueView; active: boolean }> = ({
+const Row: FC<{ league: LeagueView; active: boolean; editing: boolean }> = ({
   league,
   active,
+  editing,
 }) => (
-  <tr>
+  <tr class="league-row">
     <td>
       <div>{league.name}</div>
       {league.amAdmin ? (
-        <details>
-          <summary class="cursor-pointer text-xs">Anpassen</summary>
+        <details class="group" open={editing}>
+          <summary class="button">
+            <span class="group-open:hidden">Anpassen</span>
+            <span class="hidden group-open:inline">Anpassen beenden</span>
+          </summary>
           <form
             method="post"
             action={`${basePath}/leagues/rename`}
@@ -83,7 +87,7 @@ const Row: FC<{ league: LeagueView; active: boolean }> = ({
         <form
           method="post"
           action={`${basePath}/leagues/add`}
-          class="pt-2 space-x-1"
+          class="admin-only pt-2 space-x-1"
         >
           <input type="hidden" name="league" value={league.id} />
           <input
@@ -118,7 +122,8 @@ export const Leagues: FC<{
   activeId?: string;
   error?: string;
   notice?: string;
-}> = ({ leagues, activeId, error, notice }) => (
+  editing?: string;
+}> = ({ leagues, activeId, error, notice, editing }) => (
   <article class="p-4 m-auto space-y-4 max-w-prose">
     <h1 class="text-xl font-bold">Liga-Verwaltung</h1>
     {error ? <p>🚨 {error}</p> : ''}
@@ -139,6 +144,7 @@ export const Leagues: FC<{
             <Row
               league={league}
               active={league.id === (activeId ?? leagues[0]?.id)}
+              editing={league.id === editing}
             />
           ))}
         </tbody>

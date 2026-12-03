@@ -34,7 +34,12 @@ const MESSAGES: Record<LeagueError, string> = {
   'last-member': 'Die Liga braucht mindestens ein Mitglied.',
 };
 
-async function render(c: Ctx, error?: string, status: 200 | 400 = 200) {
+async function render(
+  c: Ctx,
+  error?: string,
+  status: 200 | 400 = 200,
+  editing = c.req.query('edit'),
+) {
   const user = c.get('user');
   const [mine, active] = await Promise.all([
     leaguesOfUser(user.id),
@@ -43,16 +48,23 @@ async function render(c: Ctx, error?: string, status: 200 | 400 = 200) {
 
   return c.html(
     <Layout title="Ligen" user={user}>
-      <Leagues leagues={mine} activeId={active} error={error} />
+      <Leagues
+        leagues={mine}
+        activeId={active}
+        error={error}
+        editing={editing}
+      />
     </Layout>,
     status,
   );
 }
 
-async function act(c: Ctx, result: LeagueResult) {
+/** Reopens "Anpassen" on the league just changed, so an admin can make several changes in a row. */
+async function act(c: Ctx, result: LeagueResult, league?: string) {
+  const edit = league ? `?edit=${encodeURIComponent(league)}` : '';
   return result.ok
-    ? c.redirect(`${basePath}/leagues`, 303)
-    : render(c, MESSAGES[result.reason], 400);
+    ? c.redirect(`${basePath}/leagues${edit}`, 303)
+    : render(c, MESSAGES[result.reason], 400, league);
 }
 
 const leagueAndUser = z.object({
@@ -79,7 +91,7 @@ leagues.post(
   async (c) => {
     const user = c.get('user');
     const { league, name } = c.req.valid('form');
-    return act(c, await writes.renameLeague(league, name, user.id));
+    return act(c, await writes.renameLeague(league, name, user.id), league);
   },
 );
 
@@ -97,7 +109,12 @@ leagues.post(
     const mine = await leaguesOfUser(user.id);
     const target = mine.find((l) => l.id === league);
     if (!target || target.name !== confirm) {
-      return render(c, 'Der Name stimmt nicht mit der Liga überein.', 400);
+      return render(
+        c,
+        'Der Name stimmt nicht mit der Liga überein.',
+        400,
+        league,
+      );
     }
 
     return act(c, await writes.deleteLeague(league, user.id));
@@ -114,7 +131,7 @@ leagues.post(
   async (c) => {
     const user = c.get('user');
     const { league, email } = c.req.valid('form');
-    return act(c, await writes.addMember(league, email, user.id));
+    return act(c, await writes.addMember(league, email, user.id), league);
   },
 );
 
@@ -125,7 +142,7 @@ leagues.post(
   async (c) => {
     const me = c.get('user');
     const { league, user } = c.req.valid('form');
-    return act(c, await writes.removeMember(league, user, me.id));
+    return act(c, await writes.removeMember(league, user, me.id), league);
   },
 );
 
@@ -136,7 +153,7 @@ leagues.post(
   async (c) => {
     const me = c.get('user');
     const { league, user } = c.req.valid('form');
-    return act(c, await writes.promote(league, user, me.id));
+    return act(c, await writes.promote(league, user, me.id), league);
   },
 );
 
@@ -147,7 +164,7 @@ leagues.post(
   async (c) => {
     const me = c.get('user');
     const { league, user } = c.req.valid('form');
-    return act(c, await writes.demote(league, user, me.id));
+    return act(c, await writes.demote(league, user, me.id), league);
   },
 );
 

@@ -330,6 +330,11 @@ describe('the schedule read', () => {
     await writes.setGameBet(alice, league, upcoming, 'home', 3);
     await writes.setGameBet(bob, league, upcoming, 'away', 2);
     await writes.setGameBet(outsider, otherLeague, upcoming, 'home', 5);
+    await db()
+      .updateTable('game')
+      .set({ status: 'STATUS_IN_PROGRESS' })
+      .where('id', '=', upcoming)
+      .execute();
 
     const weeks = await scheduleFor(league, SEASON, alice);
     const game = weeks[0]!.games.find((g) => g.id === upcoming);
@@ -337,6 +342,16 @@ describe('the schedule read', () => {
     expect(game?.homeVotes).toBe(1);
     expect(game?.awayVotes).toBe(1);
     expect(game?.stats.map((s) => s.name).sort()).toEqual(['alice', 'bob']);
+  });
+
+  it('reads no names until the game is reported as started', async () => {
+    await writes.setGameBet(alice, league, upcoming, 'home', 3);
+
+    const weeks = await scheduleFor(league, SEASON, alice);
+    const game = weeks[0]!.games.find((g) => g.id === upcoming);
+
+    expect(game?.homeVotes).toBe(1);
+    expect(game?.stats).toEqual([]);
   });
 
   it('orders games by kickoff', async () => {

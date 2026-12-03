@@ -79,7 +79,7 @@ export const Layout: FC<LayoutProps> = ({
             <nav class="w-full space-x-4 font-semibold text-white">
               {user ? (
                 <>
-                  <a href={`${basePath}/`}>Tippspiel</a>
+                  <a href={`${basePath}/#current`}>Tippspiel</a>
                   <a href={`${basePath}/leaderboard`}>Tabelle</a>
                   <a href={`${basePath}/division`}>Divisions</a>
                 </>

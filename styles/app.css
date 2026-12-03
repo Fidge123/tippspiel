@@ -29,6 +29,21 @@
 }
 
 @layer base {
+  /* Tailwind's default border colour is currentColor, the design expects gray-200. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  /* Tailwind's preflight leaves buttons with the default cursor. */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
   html {
     @apply dark:bg-gray-800;
   }
@@ -43,7 +58,7 @@
   }
 
   table {
-    @apply bg-white border border-collapse shadow-sm border-slate-400 dark:border-slate-500 dark:bg-slate-800;
+    @apply bg-white border border-collapse shadow-xs border-slate-400 dark:border-slate-500 dark:bg-slate-800;
   }
 
   thead,
@@ -73,7 +88,7 @@
   grid-template-columns: 4fr 1fr 2fr 2fr;
 }
 
-/* A label rather than the button it replaced, so it restates the button look. */
+/* A label around a radio, so it restates the button look. */
 .team {
   @apply inline-block cursor-pointer rounded bg-white text-center;
   @apply py-1.5 px-2 h-10 w-28 sm:w-36 md:w-60;
@@ -130,7 +145,6 @@
   @apply p-0 text-xl bg-transparent border-0 disabled:opacity-50;
 }
 
-/* A summary styled as a button, the toggles that replaced the SPA's buttons. */
 .button {
   @apply inline-flex items-center cursor-pointer list-none;
 }
@@ -140,7 +154,71 @@ summary.button::-webkit-details-marker {
   display: none;
 }
 
-/* A team label is a radio, so it dims like the disabled button it replaced; a picked team keeps its colour. */
+/* A stake needs a team first, and without a script the field can only be made unclickable, not disabled. */
+.matchup:not(:has(input[name^='winner-']:checked)) .stake:enabled {
+  @apply opacity-50 pointer-events-none;
+}
+
+.stake:user-valid {
+  @apply text-yellow-600;
+}
+
+.stake:user-invalid {
+  @apply border-red-600;
+}
+
+.matchup .stats {
+  display: none;
+}
+
+.matchup:has(.details-toggle input:checked) .stats {
+  display: block;
+}
+
+.chevron {
+  rotate: 45deg;
+  transition: rotate 200ms;
+}
+
+.details-toggle:has(input:checked) .chevron {
+  rotate: -135deg;
+}
+
+.details-toggle:has(input:focus-visible) {
+  @apply outline-2 outline-blue-500;
+}
+
+.unsaved-note {
+  @apply hidden text-sm text-yellow-700 dark:text-yellow-400;
+}
+
+/*
+ * A radio picked since the page loaded has no checked attribute, and :user-valid marks an edited field.
+ * Separate rules, because a browser without :user-valid drops every selector in a list that uses it.
+ */
+.week:has(input[type='radio']:checked:not([checked]), [data-unsaved])
+  .unsaved-note {
+  @apply inline;
+}
+
+.week:has(.stake:user-valid, .stake:user-invalid) .unsaved-note {
+  @apply inline;
+}
+
+.week:has(input[type='radio']:checked:not([checked]), [data-unsaved])
+  .week-actions {
+  @apply sticky bottom-0 py-2 bg-white dark:bg-gray-800;
+}
+
+.week:has(.stake:user-valid, .stake:user-invalid) .week-actions {
+  @apply sticky bottom-0 py-2 bg-white dark:bg-gray-800;
+}
+
+.league-row:not(:has(details[open])) .admin-only {
+  display: none;
+}
+
+/* A picked team keeps its colour when the game has started. */
 .team:has(input:disabled) {
   @apply opacity-50 dark:opacity-70 pointer-events-none;
 }

@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { db } from '../db/kysely';
 
-const LIFETIME_MS = 29 * 24 * 60 * 60 * 1000;
+// A year, so a player returning for the next season is still logged in.
+const LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 // Refreshing on every request would write a row per page view.
 const SLIDE_AFTER_MS = 24 * 60 * 60 * 1000;
 

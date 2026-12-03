@@ -84,12 +84,26 @@ One bad ESPN response costs a run, not the site.
 
 ## The betting page
 
-Each week is one `<form method="post">` with a single OK button at its end: two radios per game for the winner, a text input for the stake, and one radio group for the doubler.
-CSS `:has(:checked)` shows the picked team and the doubler star as soon as they are clicked, so the page needs no script to give feedback.
-`saveWeek` writes only the games whose bet changed, so an untouched game that kicked off while the page was open does not fail as late.
+The whole season is one `<form method="post">`, so every button on the page sends every pick on it and nothing typed is lost by pressing the wrong one.
+Each game has two radios for the winner and a text input for the stake, and each week has one radio group for the doubler.
+The buttons tell the route what to do besides saving: the week's OK, "Doppler entfernen" and the spoiler toggle each carry their week in the `action` value.
+Enter in a stake field presses the first submit button in the form, so a visually hidden "save" button comes first.
+A rejected pick comes back as it was typed, next to its error, and is not written; the valid picks around it are.
+`saveBets` writes only the games whose bet changed, so an untouched game that kicked off while the page was open does not fail as late.
+
+The page opens at the current week through the `#current` anchor, chosen the way the SPA chose it.
+
+CSS gives the feedback the SPA gave with script:
+
+- `:has(:checked)` shows the picked team and the doubler star as soon as they are clicked.
+- The stake is greyed out and not clickable until a team is picked.
+- A radio that is `:checked` without the `checked` attribute, or a stake that is `:user-valid` or `:user-invalid`, shows "Änderungen noch nicht gespeichert" and pins the week's OK to the bottom of the screen.
+- The arrow next to each game is a checkbox that shows the votes and the other players' bets.
 
 Every deadline is checked against the server clock and nothing else.
 `schedule.integration.test.ts` covers each rejection on its own: a late bet, a doubler moved onto or off a game that has started, removing one that has started, and a league the player is not a member of.
+
+Other players' bets stay hidden until ESPN reports the game as in progress or final, not merely past its kickoff time.
 
 The compact layout is CSS.
 The SPA chose the team label and the statistics headers from `window.innerWidth`; all the variants are rendered and the breakpoints choose, which needs no script and cannot go stale on resize.
@@ -109,7 +123,7 @@ Both were wrong in the Nest service: a departed member kept skewing the vote cou
 Every page here is a real form with a `303` on success.
 The places the SPA used script are replaced rather than reimplemented:
 
-- The hamburger dropdown and the leaderboard's "anzeigen" toggles are `<details>` elements.
+- The hamburger dropdown, the leaderboard's "anzeigen" toggles and a league's "Anpassen" are `<details>` elements.
 - "Passwort vergessen?" is a second submit button on the login form, with `formaction` and `formnovalidate`, so it reuses the address already typed.
 - Every ⬆️ and ⬇️ on the division page is a submit button that saves the order with that one move, and every Champion team is a submit button.
 

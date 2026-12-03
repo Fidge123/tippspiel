@@ -90,7 +90,7 @@ describe('login', () => {
     );
 
     expect(response.status).toBe(303);
-    expect(response.headers.get('location')).toBe(`${BASE}/`);
+    expect(response.headers.get('location')).toBe(`${BASE}/#current`);
 
     const sessions = await db().selectFrom('session').selectAll().execute();
     expect(sessions).toHaveLength(1);

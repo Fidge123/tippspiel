@@ -1,12 +1,6 @@
 import type { FC } from 'hono/jsx';
 import type { ScheduleGame, TeamView } from '../../schedule/query';
 
-const IN_PROGRESS = [
-  'STATUS_IN_PROGRESS',
-  'STATUS_HALFTIME',
-  'STATUS_END_PERIOD',
-];
-
 const Abbreviated: FC<{ short: string; long: string }> = ({ short, long }) => (
   <>
     <span class="md:hidden">{short}</span>
@@ -58,10 +52,10 @@ export const Stats: FC<{
   home: TeamView | undefined;
   away: TeamView | undefined;
   hidden: boolean;
-  started: boolean;
+  revealed: boolean;
   points: Map<string, number>;
-}> = ({ game, home, away, hidden, started, points }) => {
-  if (!started) {
+}> = ({ game, home, away, hidden, revealed, points }) => {
+  if (!revealed) {
     return (
       <div class="flex flex-row dark:text-gray-300">
         <div class="w-28 sm:w-36 md:w-60 px-0.5">
@@ -126,5 +120,3 @@ export const Stats: FC<{
     </div>
   );
 };
-
-export { IN_PROGRESS };

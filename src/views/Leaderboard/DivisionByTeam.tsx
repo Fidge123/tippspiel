@@ -36,7 +36,10 @@ export const DivisionByTeam: FC<{
               <th class="hidden w-20 sm:table-cell">Zweiter</th>
               <th class="hidden w-20 sm:table-cell">Dritter</th>
               <th class="hidden w-20 sm:table-cell">Vierter</th>
-              <th class="w-12 sm:w-20">SB</th>
+              <th class="w-12 sm:hidden" title="Champion">
+                🏆
+              </th>
+              <th class="hidden w-24 sm:table-cell">Champion</th>
             </tr>
           </thead>
           <tbody>

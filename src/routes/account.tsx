@@ -20,12 +20,15 @@ const checkbox = z
   .optional()
   .transform((value) => value === 'on');
 
+const SAVED = ['name', 'spoiler', 'reminder'] as const;
+
 account.get('/account', requireUser, async (c) => {
   const user = c.get('user');
+  const saved = SAVED.find((form) => form === c.req.query('saved'));
 
   return c.html(
     <Layout title="Account" user={user}>
-      <Account settings={await accountSettings(user.id)} />
+      <Account settings={await accountSettings(user.id)} saved={saved} />
     </Layout>,
   );
 });
@@ -50,7 +53,7 @@ account.post(
       );
     }
 
-    return c.redirect(`${basePath}/account`, 303);
+    return c.redirect(`${basePath}/account?saved=name`, 303);
   },
 );
 
@@ -61,7 +64,7 @@ account.post(
   async (c) => {
     await setHideByDefault(c.get('user').id, c.req.valid('form').hideByDefault);
 
-    return c.redirect(`${basePath}/account`, 303);
+    return c.redirect(`${basePath}/account?saved=spoiler`, 303);
   },
 );
 
@@ -72,6 +75,6 @@ account.post(
   async (c) => {
     await setSendReminder(c.get('user').id, c.req.valid('form').sendReminder);
 
-    return c.redirect(`${basePath}/account`, 303);
+    return c.redirect(`${basePath}/account?saved=reminder`, 303);
   },
 );

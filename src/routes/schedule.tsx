@@ -1,4 +1,3 @@
-import { zValidator } from '@hono/zod-validator';
 import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import {
@@ -13,30 +12,57 @@ import { scheduleFor, teamsForSeason } from '../schedule/query';
 import {
   hiddenSettings,
   removeDoubler,
-  saveWeek,
+  saveBets,
   setHidden,
   type WeekBet,
+  weekOfGame,
 } from '../schedule/writes';
 import { Layout } from '../views/Layout';
 import { Schedule } from '../views/Schedule/index';
+import type { Draft } from '../views/Schedule/Week';
 
 export const schedule = new Hono<{ Variables: Variables }>();
 
-const weekForm = z.object({
+const pageForm = z.object({
   league: z.string().min(1),
-  week: z.string().min(1),
-  doubler: z.string().min(1).optional(),
+  action: z.string().optional(),
 });
+
+type Action =
+  | { kind: 'save'; week?: string }
+  | { kind: 'hidden'; week: string; hidden: boolean }
+  | { kind: 'remove-doubler'; week: string };
+
+function actionOf(value: string | undefined): Action | undefined {
+  if (!value || value === 'save') {
+    return { kind: 'save' };
+  }
+  const [kind, week, flag] = value.split(':');
+  if (!week) {
+    return undefined;
+  }
+  if (kind === 'save' && flag === undefined) {
+    return { kind, week };
+  }
+  if (kind === 'remove-doubler' && flag === undefined) {
+    return { kind, week };
+  }
+  if (kind === 'hidden' && (flag === 'on' || flag === 'off')) {
+    return { kind, week, hidden: flag === 'on' };
+  }
+  return undefined;
+}
 
 type FormError = 'no-team' | 'stake' | 'invalid';
 
 const winnerSchema = z.enum(['home', 'away']);
 const stakeSchema = z.coerce.number().int().min(1).max(5);
 
-/** Field names carry the game id, because one form holds every game of the week. */
+/** Field names carry the game id, because one form holds every game of the season. */
 function betsOf(body: Record<string, unknown>): {
   bets: WeekBet[];
   invalid: Map<string, FormError>;
+  drafts: Map<string, Draft>;
 } {
   const field = (prefix: string, gameId: string) => {
     const value = body[`${prefix}${gameId}`];
@@ -50,6 +76,7 @@ function betsOf(body: Record<string, unknown>): {
 
   const bets: WeekBet[] = [];
   const invalid = new Map<string, FormError>();
+  const drafts = new Map<string, Draft>();
   for (const gameId of gameIds) {
     const winner = field('winner-', gameId);
     const stake = field('stake-', gameId);
@@ -64,7 +91,10 @@ function betsOf(body: Record<string, unknown>): {
         winner: parsedWinner.data,
         pointDiff: parsedStake.data,
       });
-    } else if (!winner) {
+      continue;
+    }
+    drafts.set(gameId, { winner, stake });
+    if (!winner) {
       invalid.set(gameId, 'no-team');
     } else if (!parsedWinner.success) {
       invalid.set(gameId, 'invalid');
@@ -72,18 +102,19 @@ function betsOf(body: Record<string, unknown>): {
       invalid.set(gameId, 'stake');
     }
   }
-  return { bets, invalid };
+  return { bets, invalid, drafts };
 }
 
-const removeForm = z.object({
-  league: z.string().min(1),
-  week: z.string().min(1),
-});
-
-const hiddenForm = z.object({
-  week: z.string().min(1),
-  hidden: z.enum(['on', 'off']),
-});
+/** One radio group per week, named after it. */
+function doublersOf(body: Record<string, unknown>): Map<string, string> {
+  const doublers = new Map<string, string>();
+  for (const [key, value] of Object.entries(body)) {
+    if (key.startsWith('doubler-') && typeof value === 'string' && value) {
+      doublers.set(key.slice('doubler-'.length), value);
+    }
+  }
+  return doublers;
+}
 
 async function activeLeague(userId: string, requested?: string) {
   return pickLeague(userId, await leaguesOf(userId), requested);
@@ -102,11 +133,17 @@ type Ctx = Context<{ Variables: AuthedVariables }>;
 
 async function renderSchedule(
   c: Ctx,
-  errors: Map<string, string>,
-  status: 200 | 400 = 200,
+  options: {
+    errors?: Map<string, string>;
+    drafts?: Map<string, Draft>;
+    league?: string;
+  } = {},
 ) {
   const user = c.get('user');
-  const league = await activeLeague(user.id, c.req.query('league'));
+  const league = await activeLeague(
+    user.id,
+    options.league ?? c.req.query('league'),
+  );
   if (!league) {
     return c.html(
       <Layout title="Tippspiel" user={user}>
@@ -131,34 +168,39 @@ async function renderSchedule(
         hidden={settings.hidden}
         hideByDefault={settings.hideByDefault}
         now={new Date()}
-        errors={errors}
+        errors={options.errors ?? new Map()}
+        drafts={options.drafts ?? new Map()}
       />
     </Layout>,
-    status,
+    options.errors?.size ? 400 : 200,
   );
 }
 
-schedule.get('/', requireUser, (c) => renderSchedule(c, new Map()));
+schedule.get('/', requireUser, (c) => renderSchedule(c));
 
-const back = (
-  c: { redirect: (url: string, status: 303) => Response },
-  anchor: string,
-) => c.redirect(`${basePath}/${anchor}`, 303);
-
+/** Every button on the betting page posts here, so a click never drops what was entered elsewhere. */
 schedule.post('/week', requireUser, async (c) => {
   const body = await c.req.parseBody();
-  const form = weekForm.safeParse(body);
-  if (!form.success) {
+  const form = pageForm.safeParse(body);
+  const action = form.success ? actionOf(form.data.action) : undefined;
+  if (!form.success || !action) {
     return c.redirect(`${basePath}/`, 303);
   }
 
-  const { league, week, doubler } = form.data;
-  const { bets, invalid } = betsOf(body);
-  const failed = await saveWeek(c.get('user').id, league, week, bets, doubler);
-
-  if (invalid.size === 0 && failed.size === 0) {
-    return back(c, `#week-${week}`);
+  const user = c.get('user');
+  const { league } = form.data;
+  const { bets, invalid, drafts } = betsOf(body);
+  const doublers = doublersOf(body);
+  if (action.kind === 'remove-doubler') {
+    doublers.delete(action.week);
   }
+
+  const { errors: failed, saved } = await saveBets(
+    user.id,
+    league,
+    bets,
+    doublers,
+  );
 
   const errors = new Map<string, string>(
     [...invalid].map(([gameId, reason]) => [gameId, MESSAGES[reason]]),
@@ -166,38 +208,22 @@ schedule.post('/week', requireUser, async (c) => {
   for (const [gameId, reason] of failed) {
     errors.set(gameId, MESSAGES[reason]);
   }
-  return renderSchedule(c, errors, 400);
-});
 
-schedule.post(
-  '/doubler/remove',
-  requireUser,
-  zValidator('form', removeForm, (result, c) =>
-    result.success ? undefined : c.redirect(`${basePath}/`, 303),
-  ),
-  async (c) => {
-    const { league, week } = c.req.valid('form');
-    const user = c.get('user');
-    const result = await removeDoubler(user.id, league, week);
+  if (action.kind === 'hidden') {
+    await setHidden(user.id, action.week, action.hidden);
+  }
+  if (action.kind === 'remove-doubler') {
+    const result = await removeDoubler(user.id, league, action.week);
     if (!result.ok) {
-      return renderSchedule(c, new Map([[week, MESSAGES[result.reason]]]), 400);
+      errors.set(action.week, MESSAGES[result.reason]);
     }
+  }
 
-    return back(c, `#week-${week}`);
-  },
-);
+  if (errors.size > 0) {
+    return renderSchedule(c, { errors, drafts, league });
+  }
 
-schedule.post(
-  '/hidden',
-  requireUser,
-  zValidator('form', hiddenForm, (result, c) =>
-    result.success ? undefined : c.redirect(`${basePath}/`, 303),
-  ),
-  async (c) => {
-    const { week, hidden } = c.req.valid('form');
-    const user = c.get('user');
-    await setHidden(user.id, week, hidden === 'on');
-
-    return back(c, `#week-${week}`);
-  },
-);
+  const week =
+    action.week ?? (saved[0] ? await weekOfGame(saved[0]) : undefined);
+  return c.redirect(`${basePath}/${week ? `#week-${week}` : '#current'}`, 303);
+});

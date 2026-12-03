@@ -51,6 +51,8 @@ test.describe('League administration, without JavaScript', () => {
     await page.goto('./leagues');
 
     const liga = row(page, league);
+    await expect(liga.getByRole('button', { name: 'Promote' })).toBeHidden();
+    await liga.locator('summary').filter({ hasText: 'Anpassen' }).click();
     await liga
       .locator('form')
       .filter({ hasText: 'Promote' })

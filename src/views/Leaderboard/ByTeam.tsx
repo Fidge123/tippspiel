@@ -98,10 +98,10 @@ export const ByTeam: FC<{
         <thead>
           <tr>
             <th class="w-32">Name</th>
-            <th class="w-42">Home</th>
-            <th class="w-42">Away</th>
+            <th>Home</th>
+            <th>Away</th>
             {sorted.map((team) => (
-              <th class="truncate w-42">
+              <th class="truncate">
                 <img
                   src={`${imageUrl}${team.logo}`}
                   class="inline-block p-1"

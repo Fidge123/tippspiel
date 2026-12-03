@@ -2,16 +2,18 @@ import type { FC } from 'hono/jsx';
 import type { AccountSettings } from '../account/writes';
 import { basePath } from '../config';
 
+const Saved: FC<{ shown: boolean }> = ({ shown }) =>
+  shown ? <span class="ml-2 text-green-700">✓ Gespeichert</span> : null;
+
 export const Account: FC<{
   settings: AccountSettings;
-  notice?: string;
+  saved?: 'name' | 'spoiler' | 'reminder';
   error?: string;
-}> = ({ settings, notice, error }) => (
+}> = ({ settings, saved, error }) => (
   <article class="p-4 m-auto space-y-4 max-w-prose">
     <h1 class="pb-4 text-xl font-bold">Account Details</h1>
     <section class="space-y-8">
       {error ? <p>🚨 Ein Fehler ist aufgetreten: {error}</p> : ''}
-      {notice ? <p>{notice}</p> : ''}
 
       <form method="post" action={`${basePath}/account/name`}>
         <label for="username-input">
@@ -26,6 +28,7 @@ export const Account: FC<{
           required
         />
         <button type="submit">Ändern</button>
+        <Saved shown={saved === 'name'} />
       </form>
 
       <form method="post" action={`${basePath}/account/spoiler`}>
@@ -43,6 +46,7 @@ export const Account: FC<{
         <button type="submit" class="ml-4">
           Speichern
         </button>
+        <Saved shown={saved === 'spoiler'} />
       </form>
 
       <form method="post" action={`${basePath}/account/reminder`}>
@@ -58,6 +62,7 @@ export const Account: FC<{
         <button type="submit" class="ml-4">
           Speichern
         </button>
+        <Saved shown={saved === 'reminder'} />
       </form>
     </section>
   </article>

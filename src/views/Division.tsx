@@ -134,7 +134,6 @@ export const Division: FC<{
       <form method="post" action={`${basePath}/division/champion`}>
         {divisions
           .flatMap((division) => division.teams)
-          .sort((a, b) => a.name.localeCompare(b.name))
           .map((team) => (
             <button
               type="submit"

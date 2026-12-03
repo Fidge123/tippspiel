@@ -2,10 +2,21 @@ import { users } from '../harness/seed';
 import { expect, expectNoScript, login, test } from './nojs';
 
 test.describe('Auth, without JavaScript', () => {
-  test('logs in through a real form and lands on the app', async ({ page }) => {
+  test('logs in through a real form and lands on the current week', async ({
+    page,
+  }) => {
     await login(page, users.alice);
 
-    await expect(page).toHaveURL(/\/tippspiel\/$/);
+    await expect(page).toHaveURL(/\/tippspiel\/#current$/);
+  });
+
+  test('keeps the address after a wrong password', async ({ page }) => {
+    await page.goto('./login');
+    await page.getByLabel('E-Mail').fill(users.alice.email);
+    await page.getByLabel('Passwort').fill('definitely-not-the-password');
+    await page.getByRole('button', { name: 'Einloggen' }).click();
+
+    await expect(page.getByLabel('E-Mail')).toHaveValue(users.alice.email);
   });
 
   test('sets a session cookie the browser keeps', async ({ page, context }) => {

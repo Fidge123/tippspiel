@@ -70,7 +70,7 @@ export const DivisionTable: FC<{ entries: LeaderboardEntry[] }> = ({
         {DIVISIONS.map((division) => (
           <th>{division}</th>
         ))}
-        <th>SB</th>
+        <th>Champion</th>
         <th>Punkte</th>
       </tr>
     </thead>
