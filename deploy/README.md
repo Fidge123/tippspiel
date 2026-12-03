@@ -24,15 +24,15 @@ Tailwind is a runtime dependency rather than a development one because the servi
 
 `/etc/tippspiel/server.env` should be `0600` and owned by root:
 
-| Variable | Required | What |
-|---|---|---|
-| `DATABASE_URL` | yes | The application database. Must be a `postgres://` or `postgresql://` url |
-| `COOKIE_SECRET` | yes | Signs the session cookie. Rotating it logs everyone out |
-| `EMAIL` | no | Where the admin alerts go. Unset means a failed import stays silent |
-| `SMTP2GO_API_KEY` | no | Unset means no mail is sent at all, so nobody can register or reset a password |
-| `SEASON` | no | The season the jobs import and remind for. Defaults to 2026 |
-| `R2_API`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | no | Where the imports record their ESPN responses |
-| `JOBS_DISABLED` | no | `true` stops the scheduled jobs from registering. For dev and tests, never production |
+| Variable                                             | Required | What                                                                                  |
+| ---------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                       | yes      | The application database. Must be a `postgres://` or `postgresql://` url              |
+| `COOKIE_SECRET`                                      | yes      | Signs the session cookie. Rotating it logs everyone out                               |
+| `EMAIL`                                              | no       | Where the admin alerts go. Unset means a failed import stays silent                   |
+| `SMTP2GO_API_KEY`                                    | no       | Unset means no mail is sent at all, so nobody can register or reset a password        |
+| `SEASON`                                             | no       | The season the jobs import and remind for. Defaults to 2026                           |
+| `R2_API`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | no       | Where the imports record their ESPN responses                                         |
+| `JOBS_DISABLED`                                      | no       | `true` stops the scheduled jobs from registering. For dev and tests, never production |
 
 The server checks all of these on startup.
 A missing `DATABASE_URL` or `COOKIE_SECRET`, or a value it cannot parse, is a `FATAL` line and a refusal to start, because there is no useful way to run without them: an unset `COOKIE_SECRET` would fall back to the development key that ships in the repository, and anyone reading it could forge a session.
@@ -79,13 +79,13 @@ It goes through the same `location` block as the rest of the application, so the
 
 The five jobs run inside the server process on `Bun.cron`, on the schedules the Nest `@Cron` decorators carried, read in the server's local time zone.
 
-| Job | Runs | What it does |
-|---|---|---|
-| `import-master-data` | 07:03 daily, Aug to Feb | Teams, divisions and standings |
-| `import-schedule` | 07:48 daily, Aug to Feb | Every week of the season |
-| `update-games` | every 5 minutes | Scores for games that have kicked off |
-| `bet-reminder` | 18:00 daily, Sep to Feb | Mails players about games they have not bet on |
-| `clean-up` | hourly | Expired tokens, sessions and unverified users |
+| Job                  | Runs                    | What it does                                   |
+| -------------------- | ----------------------- | ---------------------------------------------- |
+| `import-master-data` | 07:03 daily, Aug to Feb | Teams, divisions and standings                 |
+| `import-schedule`    | 07:48 daily, Aug to Feb | Every week of the season                       |
+| `update-games`       | every 5 minutes         | Scores for games that have kicked off          |
+| `bet-reminder`       | 18:00 daily, Sep to Feb | Mails players about games they have not bet on |
+| `clean-up`           | hourly                  | Expired tokens, sessions and unverified users  |
 
 A rejected `Bun.cron` handler reaches `unhandledRejection`, which ends the process, and that process is the web server.
 Every job is therefore wrapped in a catch that logs and returns, so a failed ESPN request costs one run rather than the site.
@@ -132,5 +132,5 @@ Rehearse this against the live site once, and record here how long it actually t
 A rollback that has never been run is a plan rather than a capability.
 
 | Rehearsed on | Wall-clock time | Notes |
-|---|---|---|
-| _not yet_ | | |
+| ------------ | --------------- | ----- |
+| _not yet_    |                 |       |

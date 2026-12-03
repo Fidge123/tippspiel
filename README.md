@@ -24,39 +24,39 @@ The server prints what it resolved on startup and refuses to start on a missing 
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `src/app.tsx` | The Hono app and its routes |
-| `src/index.tsx` | The Bun entry. Adds static file serving and exports `{ fetch, port }` for `Bun.serve` |
-| `src/routes/` | Route handlers, grouped by the page they serve |
-| `src/leaderboard/` | The one leaderboard query and the assembly on top of it |
-| `src/schedule/` | The schedule read, and the bet, doubler and spoiler writes |
-| `src/division/` | Pre-season division and champion bets |
-| `src/leagues/` | League administration and its permission checks |
-| `src/account/` | The three account settings |
-| `src/scoring.ts` | The scoring rules, moved from the Nest app rather than rewritten |
-| `src/jobs/` | The ESPN imports, the bet reminder and the token cleanup, and the schedule they run on |
-| `src/views/` | Hono JSX components, rendered server-side |
-| `src/auth/` | Passwords, sessions and cookies |
-| `src/db/` | Kysely, the schema types and the migration runner |
-| `src/env.ts` | The startup check over every environment variable the app reads |
-| `src/email/` | SMTP2GO delivery and the templates the auth flows send |
-| `styles/app.css` | Tailwind source. `build:css` emits `static/app.css`, which is generated and not committed |
-| `deploy/` | systemd unit, nginx blocks, and the cut-over and rollback procedure |
-| `e2e/` | The browser tests: Playwright against a real server and a real database |
+| Path               | What                                                                                      |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `src/app.tsx`      | The Hono app and its routes                                                               |
+| `src/index.tsx`    | The Bun entry. Adds static file serving and exports `{ fetch, port }` for `Bun.serve`     |
+| `src/routes/`      | Route handlers, grouped by the page they serve                                            |
+| `src/leaderboard/` | The one leaderboard query and the assembly on top of it                                   |
+| `src/schedule/`    | The schedule read, and the bet, doubler and spoiler writes                                |
+| `src/division/`    | Pre-season division and champion bets                                                     |
+| `src/leagues/`     | League administration and its permission checks                                           |
+| `src/account/`     | The three account settings                                                                |
+| `src/scoring.ts`   | The scoring rules, moved from the Nest app rather than rewritten                          |
+| `src/jobs/`        | The ESPN imports, the bet reminder and the token cleanup, and the schedule they run on    |
+| `src/views/`       | Hono JSX components, rendered server-side                                                 |
+| `src/auth/`        | Passwords, sessions and cookies                                                           |
+| `src/db/`          | Kysely, the schema types and the migration runner                                         |
+| `src/env.ts`       | The startup check over every environment variable the app reads                           |
+| `src/email/`       | SMTP2GO delivery and the templates the auth flows send                                    |
+| `styles/app.css`   | Tailwind source. `build:css` emits `static/app.css`, which is generated and not committed |
+| `deploy/`          | systemd unit, nginx blocks, and the cut-over and rollback procedure                       |
+| `e2e/`             | The browser tests: Playwright against a real server and a real database                   |
 
 ## Tests
 
 `bun test`, so a test and the server run on the same runtime with the same globals:
 
-| Command | What |
-|---|---|
-| `bun run test` | Unit and route tests, no database |
-| `bun run test:integration` | The auth flows against a real Postgres, via `TEST_DATABASE_URL` |
-| `bun run test:replay` | The golden master: a recorded season imported week by week, see `test/replay` |
-| `bun run test:delivery` | One real mail through SMTP2GO, see `test/delivery` |
-| `bun run test:browser` | The Playwright suite in `e2e/`, the one thing that still runs on Node |
-| `./test/smoke.sh` | Boots the real service under Bun and walks the routes over HTTP |
+| Command                    | What                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------- |
+| `bun run test`             | Unit and route tests, no database                                             |
+| `bun run test:integration` | The auth flows against a real Postgres, via `TEST_DATABASE_URL`               |
+| `bun run test:replay`      | The golden master: a recorded season imported week by week, see `test/replay` |
+| `bun run test:delivery`    | One real mail through SMTP2GO, see `test/delivery`                            |
+| `bun run test:browser`     | The Playwright suite in `e2e/`, the one thing that still runs on Node         |
+| `./test/smoke.sh`          | Boots the real service under Bun and walks the routes over HTTP               |
 
 The first two drive `app.request()` directly rather than over HTTP, so they exercise the routes without a listening socket.
 Bun runs test files one after another unless `--parallel` says otherwise, which is what the suites sharing one database need.

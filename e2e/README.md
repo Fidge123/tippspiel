@@ -15,11 +15,11 @@ Only the integration failures the lower tiers cannot see: that the rendered page
 
 ## Projects
 
-| Project | What |
-|---|---|
-| `desktop` | The flows in a normal browser |
-| `mobile` | The schedule at iPhone width |
-| `no-js` | `javaScriptEnabled: false`, the acceptance criterion for #85 |
+| Project   | What                                                         |
+| --------- | ------------------------------------------------------------ |
+| `desktop` | The flows in a normal browser                                |
+| `mobile`  | The schedule at iPhone width                                 |
+| `no-js`   | `javaScriptEnabled: false`, the acceptance criterion for #85 |
 
 Playwright talks to the server directly on its own port, under the same `/tippspiel` prefix nginx proxies in production.
 It is also the only suite that runs on Node: the runner finds no tests under Bun and exits 0, so `bun run test:browser` deliberately does not go through `bun --bun`.
