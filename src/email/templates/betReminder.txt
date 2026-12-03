@@ -3,7 +3,7 @@ Hallo {{ name }},
 du hast folgende Spiele noch nicht in allen Ligen getippt:
 {{ list }}
 
-Tippe die Spiele hier: https://nfl-tippspiel.de/tippspiel
+Tippe die Spiele hier: {{ link }}
 
 
 Wenn du keine weiteren Emails von nfl-tippspiel.de erhalten möchtest, kontaktiere bitte admin@nfl-tippspiel.de

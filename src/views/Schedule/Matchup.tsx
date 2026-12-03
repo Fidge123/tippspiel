@@ -43,6 +43,11 @@ const Score: FC<{
   </span>
 );
 
+/** The larger margin keeps the kickoff time above the game clear of the fixed header. */
+export const FirstError: FC = () => (
+  <span id="first-error" class="block scroll-mt-20" />
+);
+
 export const Matchup: FC<{
   game: ScheduleGame;
   weekId: string;
@@ -53,6 +58,7 @@ export const Matchup: FC<{
   doublerLocked: boolean;
   now: Date;
   error?: string;
+  firstError: boolean;
   draft?: Draft;
 }> = ({
   game,
@@ -64,6 +70,7 @@ export const Matchup: FC<{
   doublerLocked,
   now,
   error,
+  firstError,
   draft,
 }) => {
   const started = now >= game.date;
@@ -83,6 +90,16 @@ export const Matchup: FC<{
       id={`game-${game.id}`}
       data-unsaved={draft ? '' : undefined}
     >
+      {firstError ? <FirstError /> : ''}
+      {started ? (
+        ''
+      ) : (
+        <input
+          type="hidden"
+          name={`was-${game.id}`}
+          value={game.myWinner ? `${game.myWinner}:${game.myPointDiff}` : ''}
+        />
+      )}
       <div class="flex">
         <TeamButton
           team={away}

@@ -45,7 +45,7 @@ async function submitted(c: Context, field: string): Promise<string> {
 
 auth.get('/login', (c) =>
   c.get('user')
-    ? c.redirect(`${basePath}/`, 303)
+    ? c.redirect(`${basePath}/#current`, 303)
     : c.html(
         <Layout title="Einloggen" loginAction="register">
           <Login />
@@ -104,7 +104,7 @@ auth.post('/logout', async (c) => {
 
 auth.get('/register', (c) =>
   c.get('user')
-    ? c.redirect(`${basePath}/`, 303)
+    ? c.redirect(`${basePath}/#current`, 303)
     : c.html(
         <Layout title="Registrieren">
           <Register />

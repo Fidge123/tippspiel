@@ -24,9 +24,13 @@ export const Schedule: FC<{
   drafts,
 }) => {
   const current = selectCurrentWeek(weeks, now);
+  const firstError = weeks
+    .flatMap((week) => [...week.games.map((game) => game.id), week.id])
+    .find((id) => errors.has(id));
 
   return (
-    <form method="post" action={`${basePath}/week`}>
+    // A rejected save renders in place, so the fragment scrolls it to the first error.
+    <form method="post" action={`${basePath}/week#first-error`}>
       <input type="hidden" name="league" value={leagueId} />
       {/* Enter in a stake field presses the form's first submit button, so that one has to save. */}
       <button
@@ -47,6 +51,7 @@ export const Schedule: FC<{
             current={week === current}
             now={now}
             errors={errors}
+            firstError={firstError}
             drafts={drafts}
           />
         ))}

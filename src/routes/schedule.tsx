@@ -86,6 +86,12 @@ function betsOf(body: Record<string, unknown>): {
     const parsedWinner = winnerSchema.safeParse(winner);
     const parsedStake = stakeSchema.safeParse(stake);
     if (parsedWinner.success && parsedStake.success) {
+      // Unchanged since this page loaded, so an older tab cannot overwrite a bet made elsewhere.
+      if (
+        body[`was-${gameId}`] === `${parsedWinner.data}:${parsedStake.data}`
+      ) {
+        continue;
+      }
       bets.push({
         gameId,
         winner: parsedWinner.data,
@@ -105,12 +111,15 @@ function betsOf(body: Record<string, unknown>): {
   return { bets, invalid, drafts };
 }
 
-/** One radio group per week, named after it. */
+/** One radio group per week, named after it; a doubler this page did not move is left alone. */
 function doublersOf(body: Record<string, unknown>): Map<string, string> {
   const doublers = new Map<string, string>();
   for (const [key, value] of Object.entries(body)) {
     if (key.startsWith('doubler-') && typeof value === 'string' && value) {
-      doublers.set(key.slice('doubler-'.length), value);
+      const week = key.slice('doubler-'.length);
+      if (body[`was-doubler-${week}`] !== value) {
+        doublers.set(week, value);
+      }
     }
   }
   return doublers;
@@ -184,7 +193,7 @@ schedule.post('/week', requireUser, async (c) => {
   const form = pageForm.safeParse(body);
   const action = form.success ? actionOf(form.data.action) : undefined;
   if (!form.success || !action) {
-    return c.redirect(`${basePath}/`, 303);
+    return c.redirect(`${basePath}/#current`, 303);
   }
 
   const user = c.get('user');

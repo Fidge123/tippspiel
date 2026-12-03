@@ -79,6 +79,50 @@ test.describe('Betting, without JavaScript', () => {
     expect(await response.text()).toContain('Zu spät');
   });
 
+  test('an older tab does not undo a bet saved in another', async ({
+    page,
+  }) => {
+    await login(page, users.alice);
+    const older = page.locator(`[id="game-${games.upcomingFirst.id}"]`);
+    await pick(older, teams.ravens.name).click();
+    await older.getByLabel('Einsatz').fill('3');
+    await save(page);
+
+    const newer = await page.context().newPage();
+    await newer.goto('./');
+
+    const first = newer.locator(`[id="game-${games.upcomingFirst.id}"]`);
+    await pick(first, teams.browns.name).click();
+    await first.getByLabel('Einsatz').fill('1');
+    await newer
+      .locator(`[id="week-${weeks.upcoming.id}"]`)
+      .getByRole('button', { name: 'OK' })
+      .click();
+
+    const second = page.locator(`[id="game-${games.upcomingSecond.id}"]`);
+    await pick(second, teams.steelers.name).click();
+    await second.getByLabel('Einsatz').fill('2');
+    await save(page);
+
+    await page.goto('./');
+    const reloaded = page.locator(`[id="game-${games.upcomingFirst.id}"]`);
+    await expect(reloaded.getByLabel('Einsatz')).toHaveValue('1');
+    await expect(
+      reloaded.getByRole('radio', { name: teams.browns.name, exact: true }),
+    ).toBeChecked();
+  });
+
+  test('a rejected pick opens the page where it was made', async ({ page }) => {
+    await login(page, users.bob);
+
+    const game = page.locator(`[id="game-${games.upcomingThird.id}"]`);
+    await game.getByLabel('Einsatz').fill('3');
+    await save(page);
+
+    await expect(page).toHaveURL(/#first-error$/);
+    await expect(page.getByText('Bitte wähle ein Team')).toBeInViewport();
+  });
+
   test('says a pick is unsaved until OK is pressed', async ({ page }) => {
     await login(page, users.alice);
     const upcoming = page.locator(`[id="week-${weeks.upcoming.id}"]`);

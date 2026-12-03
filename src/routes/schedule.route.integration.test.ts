@@ -334,7 +334,145 @@ describe('a rejected doubler removal', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(await response.text()).toContain('kein Doppler');
+    const html = await response.text();
+    expect(html.indexOf('id="first-error"')).toBeGreaterThan(
+      html.indexOf(`value="save:${WEEK}"`),
+    );
+    expect(
+      html.indexOf('Für diese Woche ist kein Doppler gesetzt.'),
+    ).toBeGreaterThan(html.indexOf('id="first-error"'));
+  });
+});
+
+describe('a rejected save', () => {
+  it('posts to the first error, so the page opens there', async () => {
+    const html = await (
+      await app.request(`${BASE}/`, { headers: { cookie } })
+    ).text();
+
+    expect(html).toContain(`action="${BASE}/week#first-error"`);
+    expect(html).not.toContain('id="first-error"');
+  });
+
+  it('marks the rejected game', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ league, action: 'save', [`stake-${upcoming}`]: '3' }),
+    );
+
+    const html = await response.text();
+    const marker = html.indexOf('id="first-error"');
+    expect(marker).toBeGreaterThan(html.indexOf(`id="game-${upcoming}"`));
+    expect(html.indexOf('Bitte wähle ein Team')).toBeGreaterThan(marker);
+  });
+
+  it('marks only the earliest of several rejected games', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: 'save',
+        [`winner-${started}`]: 'home',
+        [`stake-${started}`]: '3',
+        [`stake-${upcoming}`]: '3',
+      }),
+    );
+
+    const html = await response.text();
+    const marker = html.indexOf('id="first-error"');
+    expect(html.split('id="first-error"')).toHaveLength(2);
+    expect(marker).toBeGreaterThan(html.indexOf(`id="game-${started}"`));
+    expect(html.indexOf(`id="game-${upcoming}"`)).toBeGreaterThan(marker);
+  });
+
+  it('returns a malformed form to the current week', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({ action: 'save' }),
+    );
+
+    expect(response.headers.get('location')).toBe(`${BASE}/#current`);
+  });
+});
+
+describe('a page opened before a change made elsewhere', () => {
+  beforeEach(async () => {
+    await db()
+      .insertInto('bet')
+      .values({
+        gameId: upcoming,
+        userId: alice,
+        leagueId: league,
+        winner: 'home',
+        pointDiff: 5,
+      })
+      .execute();
+  });
+
+  async function storedBet() {
+    return db()
+      .selectFrom('bet')
+      .select(['winner', 'pointDiff'])
+      .where('gameId', '=', upcoming)
+      .executeTakeFirst();
+  }
+
+  it('leaves a bet it did not change alone', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: 'save',
+        [`was-${upcoming}`]: 'away:3',
+        [`winner-${upcoming}`]: 'away',
+        [`stake-${upcoming}`]: '3',
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(await storedBet()).toEqual({ winner: 'home', pointDiff: 5 });
+  });
+
+  it('still saves a bet it changed', async () => {
+    await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: 'save',
+        [`was-${upcoming}`]: 'away:3',
+        [`winner-${upcoming}`]: 'away',
+        [`stake-${upcoming}`]: '4',
+      }),
+    );
+
+    expect(await storedBet()).toEqual({ winner: 'away', pointDiff: 4 });
+  });
+
+  it('leaves a doubler it did not move alone', async () => {
+    const response = await app.request(
+      `${BASE}/week`,
+      form({
+        league,
+        action: 'save',
+        [`was-doubler-${WEEK}`]: upcoming,
+        [`doubler-${WEEK}`]: upcoming,
+      }),
+    );
+
+    expect(response.status).toBe(303);
+    expect(await db().selectFrom('betDoubler').selectAll().execute()).toEqual(
+      [],
+    );
+  });
+
+  it('carries what each open game showed when it loaded', async () => {
+    const html = await (
+      await app.request(`${BASE}/`, { headers: { cookie } })
+    ).text();
+
+    expect(html).toContain(`name="was-${upcoming}" value="home:5"`);
+    expect(html).not.toContain(`name="was-${started}"`);
+    expect(html).toContain(`name="was-doubler-${WEEK}" value=""`);
   });
 });
 

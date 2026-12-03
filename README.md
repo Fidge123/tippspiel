@@ -89,9 +89,14 @@ Each game has two radios for the winner and a text input for the stake, and each
 The buttons tell the route what to do besides saving: the week's OK, "Doppler entfernen" and the spoiler toggle each carry their week in the `action` value.
 Enter in a stake field presses the first submit button in the form, so a visually hidden "save" button comes first.
 A rejected pick comes back as it was typed, next to its error, and is not written; the valid picks around it are.
-`saveBets` writes only the games whose bet changed, so an untouched game that kicked off while the page was open does not fail as late.
+The form posts to `#first-error`, and the server marks the first rejected game with that id, so the browser opens the page there.
+
+Each game also carries the bet it showed when the page loaded, in a hidden `was-<game>` field, and each week its doubler in `was-doubler-<week>`.
+Only what differs from those is written, so a tab left open does not undo a bet saved since in another one.
+A page without them falls back to `saveBets`, which skips whatever matches the stored bet, so an untouched game that kicked off while the page was open does not fail as late.
 
 The page opens at the current week through the `#current` anchor, chosen the way the SPA chose it.
+Every link and redirect to the page carries it, including the reminder email, because a bare `/` opens at the first week.
 
 CSS gives the feedback the SPA gave with script:
 

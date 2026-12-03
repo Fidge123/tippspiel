@@ -1,10 +1,11 @@
-import { season } from '../config';
+import { basePath, season, siteUrl } from '../config';
 import { db } from '../db/kysely';
 import { sendEmail } from '../email/send';
 import { loadHTML, loadTXT } from '../email/templates';
 import { gamesWithoutBets } from './missing-bets';
 
 const THIRTY_FOUR_HOURS = 34 * 60 * 60 * 1000;
+const link = `${siteUrl}${basePath}/#current`;
 
 function formatKickoff(date: Date): string {
   return date.toLocaleString('de', {
@@ -88,6 +89,7 @@ export async function betReminder(year: number = season): Promise<void> {
       subject: `Du hast ${count} noch nicht getippt`,
       text: await loadTXT('betReminder', {
         name: user.name,
+        link,
         list: missing
           .map(
             (game) =>
@@ -97,6 +99,7 @@ export async function betReminder(year: number = season): Promise<void> {
       }),
       html: await loadHTML('betReminder', {
         name: user.name,
+        link,
         count,
         list: missing
           .map(

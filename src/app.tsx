@@ -78,7 +78,7 @@ app.onError((error, c) => {
   }
   console.error(error);
   // A reload of a failed POST would send it again, so the link goes to the page instead.
-  const retry = c.req.method === 'GET' ? c.req.path : `${basePath}/`;
+  const retry = c.req.method === 'GET' ? c.req.path : `${basePath}/#current`;
 
   return c.html(
     <Layout title="Fehler" user={c.get('user')}>

@@ -96,6 +96,21 @@ describe('login', () => {
     expect(sessions).toHaveLength(1);
   });
 
+  it('sends someone already logged in to the current week', async () => {
+    await insertUser('player@example.com');
+    const login = await app.request(
+      `${BASE}/login`,
+      form({ email: 'player@example.com', password: PASSWORD }),
+    );
+
+    for (const page of ['login', 'register']) {
+      const response = await app.request(`${BASE}/${page}`, {
+        headers: { cookie: cookiesFrom(login) },
+      });
+      expect(response.headers.get('location')).toBe(`${BASE}/#current`);
+    }
+  });
+
   it('sets an HttpOnly session cookie scoped to the base path', async () => {
     await insertUser('player@example.com');
 

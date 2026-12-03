@@ -1,6 +1,6 @@
 import type { FC } from 'hono/jsx';
 import type { ScheduleWeekView, TeamView } from '../../schedule/query';
-import { Matchup } from './Matchup';
+import { FirstError, Matchup } from './Matchup';
 
 /** What a rejected submit sent for a game, shown again so it can be corrected. */
 export interface Draft {
@@ -26,8 +26,9 @@ export const Week: FC<{
   current: boolean;
   now: Date;
   errors: Map<string, string>;
+  firstError: string | undefined;
   drafts: Map<string, Draft>;
-}> = ({ week, teams, hidden, current, now, errors, drafts }) => {
+}> = ({ week, teams, hidden, current, now, errors, firstError, drafts }) => {
   const doubledGame = week.games.find((g) => g.id === week.doublerGameId);
   const doublerLocked = !!doubledGame && now >= doubledGame.date;
   const open = week.games.some((game) => now < game.date);
@@ -86,6 +87,7 @@ export const Week: FC<{
                 doublerLocked={doublerLocked}
                 now={now}
                 error={errors.get(game.id)}
+                firstError={firstError === game.id}
                 draft={drafts.get(game.id)}
               />
             ))}
@@ -94,6 +96,11 @@ export const Week: FC<{
 
       {open ? (
         <div class="week-actions pt-2 space-x-2">
+          <input
+            type="hidden"
+            name={`was-doubler-${week.id}`}
+            value={week.doublerGameId ?? ''}
+          />
           <button type="submit" name="action" value={`save:${week.id}`}>
             OK
           </button>
@@ -114,6 +121,7 @@ export const Week: FC<{
       ) : (
         ''
       )}
+      {firstError === week.id ? <FirstError /> : ''}
       {error ? <p class="text-red-600">{error}</p> : ''}
     </article>
   );
