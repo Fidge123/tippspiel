@@ -11,12 +11,12 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 env.COOKIE_SECRET = 'cookie-secret-for-tests';
 env.INSECURE_COOKIES = 'true';
-env.RATE_LIMIT_DISABLED = 'true';
 
 const { app } = await import('../app');
 const { closeDatabase, db } = await import('../db/kysely');
 const { createSchema, truncate } = await import('../db/fixture');
 const { hash, newSalt } = await import('../auth/password');
+const { resetRateLimits } = await import('../auth/rateLimit');
 
 const BASE = '/tippspiel';
 const SEASON = 2026;
@@ -135,6 +135,7 @@ afterAll(closeDatabase);
 describe('before the season', () => {
   beforeEach(async () => {
     await truncate();
+    resetRateLimits();
     await seed(new Date(Date.now() + DAY));
   });
 
@@ -195,6 +196,7 @@ describe('before the season', () => {
 describe('once the season has started', () => {
   beforeEach(async () => {
     await truncate();
+    resetRateLimits();
     await seed(new Date(Date.now() - DAY));
   });
 

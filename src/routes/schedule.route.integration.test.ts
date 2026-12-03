@@ -11,12 +11,12 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 env.COOKIE_SECRET = 'cookie-secret-for-tests';
 env.INSECURE_COOKIES = 'true';
-env.RATE_LIMIT_DISABLED = 'true';
 
 const { app } = await import('../app');
 const { closeDatabase, db } = await import('../db/kysely');
 const { createSchema, truncate } = await import('../db/fixture');
 const { hash, newSalt } = await import('../auth/password');
+const { resetRateLimits } = await import('../auth/rateLimit');
 
 const BASE = '/tippspiel';
 const SEASON = 2026;
@@ -148,6 +148,7 @@ function form(fields: Record<string, string>): RequestInit {
 beforeAll(createSchema);
 beforeEach(async () => {
   await truncate();
+  resetRateLimits();
   await seed();
 });
 afterAll(closeDatabase);
