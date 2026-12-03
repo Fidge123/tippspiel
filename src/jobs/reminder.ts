@@ -84,30 +84,27 @@ export async function betReminder(year: number = season): Promise<void> {
     }
 
     const count = missing.length > 1 ? `${missing.length} Spiele` : 'ein Spiel';
+    const lines = missing.map(
+      (game) =>
+        `${game.awayName} @ ${game.homeName} (${formatKickoff(game.date)})`,
+    );
     await sendEmail({
       to: user.email,
       subject: `Du hast ${count} noch nicht getippt`,
       text: await loadTXT('betReminder', {
         name: user.name,
         link,
-        list: missing
-          .map(
-            (game) =>
-              `  - ${game.awayName} @ ${game.homeName} (${formatKickoff(game.date)})`,
-          )
-          .join('\n'),
+        list: lines.map((line) => `  - ${line}`).join('\n'),
       }),
-      html: await loadHTML('betReminder', {
-        name: user.name,
-        link,
-        count,
-        list: missing
-          .map(
-            (game) =>
-              `    <li>${game.awayName} @ ${game.homeName} (${formatKickoff(game.date)})</li>`,
-          )
-          .join('\n'),
-      }),
+      html: await loadHTML(
+        'betReminder',
+        { name: user.name, link, count },
+        {
+          list: lines
+            .map((line) => `    <li>${Bun.escapeHTML(line)}</li>`)
+            .join('\n'),
+        },
+      ),
     }).catch((error) => console.error(error));
   }
 }

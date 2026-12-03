@@ -25,16 +25,21 @@ async function load(
 
   return Object.entries(param).reduce(
     (filled, [key, value]) =>
-      filled.replace(new RegExp(`{{ *${key} *}}`, 'g'), value),
+      // A replacement string would expand `$&` in a name.
+      filled.replace(new RegExp(`{{ *${key} *}}`, 'g'), () => value),
     template,
   );
 }
 
 export async function loadHTML(
   name: Template,
-  param: Record<string, string> = {},
+  text: Record<string, string> = {},
+  markup: Record<string, string> = {},
 ): Promise<string> {
-  return load(name, 'html', param);
+  const escaped = Object.fromEntries(
+    Object.entries(text).map(([key, value]) => [key, Bun.escapeHTML(value)]),
+  );
+  return load(name, 'html', { ...escaped, ...markup });
 }
 
 export async function loadTXT(
