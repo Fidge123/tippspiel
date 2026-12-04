@@ -19,6 +19,9 @@ chown -R tippspiel:tippspiel /srv/tippspiel
 cd /srv/tippspiel && bun run deploy
 ```
 
+Give the new server a directory of its own.
+If the Nest API runs from a checkout of this repository, leave that checkout as it is until "Retire the old app" below: this branch deletes `backend/` and `frontend/`, so a `git pull` there takes away the way back.
+
 `bun run deploy` is `bun ci --production`, which installs the seven runtime dependencies and none of the test, lint or type tooling: 50 MB rather than 314 MB.
 Tailwind is a runtime dependency rather than a development one because the service builds its own stylesheet on every start, which is what keeps that file from ever being stale.
 
@@ -99,11 +102,12 @@ Every job is therefore wrapped in a catch that logs and returns, so a failed ESP
 
 Bun computes the next fire only once a handler settles, so a run that overruns its interval delays the next one instead of stacking a second copy on top of it.
 
-Run one by hand without waiting for its schedule, in its own process:
+Run one by hand without waiting for its schedule, in its own process.
+Only root can read `server.env`, so root reads it and `sudo -E` hands it to the service user:
 
 ```
-sudo -u tippspiel BACKUP_DIR=/var/lib/tippspiel/backup \
-  bash -c 'set -a; . /etc/tippspiel/server.env; set +a; cd /srv/tippspiel && bun run src/jobs/cli.ts update-games'
+(set -a; . /etc/tippspiel/server.env; set +a; cd /srv/tippspiel &&
+  sudo -E -u tippspiel BACKUP_DIR=/var/lib/tippspiel/backup bun run src/jobs/cli.ts update-games)
 ```
 
 Read what they did with `journalctl -u tippspiel-server -f`; each run logs its name and duration.
@@ -114,22 +118,90 @@ Check after the first full day that all five have appeared there and that new ob
 `bun run migrate` applies everything in `src/db/migrations` and books it in `kysely_migration`.
 `000-legacy-schema` builds the schema TypeORM used to own, and does nothing if that schema is already there, so an existing database and an empty one both end up at the same place.
 
+## Back up
+
+Take a dump before the rehearsal and again right before the cut over.
+The scheduled backups have not run since 2024-03-03 (#39), so this dump is the only way back if the database itself is damaged.
+
+As root, on the machine that runs Postgres:
+
+```
+set -a; . /etc/tippspiel/server.env; set +a
+set -o pipefail; umask 077
+pg_dump --version; psql "$DATABASE_URL" -Atc 'show server_version'
+pg_dump --no-owner "$DATABASE_URL" | gzip > /root/tippspiel-$(date +%F-%H%M).sql.gz
+```
+
+`pg_dump` refuses a server with a newer major version than its own, which is the classic way a backup dies quietly, so compare the two versions first.
+The dump is plain SQL, the same format as the old backups, so the season replay can read it too.
+
+Then prove it restores, with the file name from above:
+
+```
+OWNER=$(psql "$DATABASE_URL" -Atc 'select current_user')
+sudo -u postgres createdb -O "$OWNER" restore_check
+gunzip -c /root/tippspiel-<date>.sql.gz | psql -q -v ON_ERROR_STOP=1 "${DATABASE_URL%/*}/restore_check"
+psql "${DATABASE_URL%/*}/restore_check" -Atc 'select count(*) from bet'
+psql "$DATABASE_URL" -Atc 'select count(*) from bet'
+sudo -u postgres dropdb restore_check
+```
+
+The two counts must match, give or take bets placed since the dump.
+`${DATABASE_URL%/*}` swaps the database name at the end of the url, so it assumes no `?` options follow the name.
+
+Copy the file off the machine, for example with `scp` to your own computer.
+It holds e-mail addresses, password hashes and live reset tokens, so keep it out of shared storage, and keep it until the scheduled backups run again.
+
+## Rehearse
+
+A day or two before the cut over, run the new server against a restored copy of production that no player can reach.
+It is the one run of real data through the new code before it goes live, and the migrations meet the real schema here first.
+
+As root, with the dump from "Back up":
+
+```
+set -a; . /etc/tippspiel/server.env; set +a
+REHEARSAL_URL="${DATABASE_URL%/*}/tippspiel_rehearsal"
+sudo -u postgres createdb -O "$(psql "$DATABASE_URL" -Atc 'select current_user')" tippspiel_rehearsal
+gunzip -c /root/tippspiel-<date>.sql.gz | psql -q -v ON_ERROR_STOP=1 "$REHEARSAL_URL"
+cd /srv/tippspiel
+sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" bun run migrate
+sudo -u tippspiel bun run build:css
+sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" PORT=5003 SITE_URL=http://localhost:5003 \
+  INSECURE_COOKIES=true JOBS_DISABLED=true bun run src/index.tsx
+```
+
+Without a mail key and without jobs it mails nobody and leaves ESPN alone.
+The local `SITE_URL` lets the CSRF check accept forms sent through the tunnel, and `INSECURE_COOKIES` lets the session cookie work over plain http.
+
+From your own computer, run `ssh -L 5003:localhost:5003 <server>` and open `http://localhost:5003/tippspiel/login`.
+Then check that:
+
+- your account logs in with its existing password;
+- the leaderboard of each of your leagues matches the live site;
+- this week's bets are there, and a changed bet saves;
+- the division page shows your picks;
+- the leagues page lists your leagues and their members.
+
+Stop the server with Ctrl-C and run `sudo -u postgres dropdb tippspiel_rehearsal`.
+
 ## Cut over
 
 Cut over between Monday night and Thursday night, so a mistake costs nobody a week of bets.
 
 The Nest API behind `/nfl/api/` has to stop in the same step the new server starts, because it runs the same scheduled jobs.
 
-1. Keep a copy of the nginx site configuration as it is now, because it is the way back.
-2. Stop the Nest API and keep it from starting again on boot. This repository never recorded how it runs, so undo whatever starts it; for a systemd unit that is `systemctl disable --now <unit>`.
-3. Start the new server and check that it answers:
+1. Take a fresh dump as in "Back up" and check that it restores.
+2. Keep a copy of the nginx site configuration as it is now, because it is the way back.
+3. Stop the Nest API and keep it from starting again on boot. This repository never recorded how it runs, so undo whatever starts it; for a systemd unit that is `systemctl disable --now <unit>`.
+4. Start the new server and check that it answers:
 
    ```
    systemctl start tippspiel-server
    curl -sf localhost:5002/tippspiel/health
    ```
 
-4. In the `server` block that serves `nfl-tippspiel.de`, replace the `/tippspiel` blocks with `nginx.conf.example` and delete the `/nfl/api/` block, then:
+5. In the `server` block that serves `nfl-tippspiel.de`, replace the `/tippspiel` blocks with `nginx.conf.example` and delete the `/nfl/api/` block, then:
 
    ```
    nginx -t && systemctl reload nginx
@@ -145,8 +217,24 @@ If the cut over goes wrong, the Nest API still runs against the migrated databas
 Bets placed on the new server in the meantime stay.
 
 1. `systemctl disable --now tippspiel-server`, so its jobs stop too.
-2. Restore the nginx configuration saved in step 1 of the cut over, then `nginx -t && systemctl reload nginx`.
+2. Restore the nginx configuration saved in step 2 of the cut over, then `nginx -t && systemctl reload nginx`.
 3. Start the Nest API again the way it ran before.
+
+If the database itself is damaged, restore the dump from step 1 of the cut over into a new database as in "Back up", and point the Nest API at it.
+Bets placed after the dump are lost.
+
+## Retire the old app
+
+Keep the Nest API's checkout and build, whatever starts it, and the SPA build for one full game week after the cut over, so the way back above stays open.
+
+Then check that nothing still calls the old API, which the cron-driven callers make easy to miss:
+
+```
+zgrep -c '/nfl/api/' /var/log/nginx/access.log*
+```
+
+Every file that covers the week since the cut over should count `0`; older files still hold the old traffic.
+Remove the old checkout, its build, its start-up entry and the SPA build.
 
 ## Roll back
 
