@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { serveStatic } from 'hono/bun';
 import { csrf } from 'hono/csrf';
+import { etag } from 'hono/etag';
 import { secureHeaders } from 'hono/secure-headers';
 import { currentUser, type Variables } from './auth/middleware';
 import { basePath, imageUrl, siteUrl } from './config';
@@ -51,8 +52,16 @@ app.get('/health', async (c) => {
   );
 });
 
+// Every start rebuilds the stylesheet under the same name, so browsers ask before reusing it.
+app.get(
+  '/app.css',
+  etag(),
+  serveStatic({
+    path: './static/app.css',
+    onFound: (_path, c) => c.header('Cache-Control', 'no-cache'),
+  }),
+);
 // The pattern takes only file names, which no page route is.
-app.get('/app.css', serveStatic({ path: './static/app.css' }));
 app.get(
   '/:file{[^/]+\\.[a-z0-9]+}',
   serveStatic({

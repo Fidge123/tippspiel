@@ -27,4 +27,16 @@ test.describe('Impressum, without JavaScript', () => {
     expect(response.status()).toBe(200);
     expect(response.headers()['content-type']).toContain('text/css');
   });
+
+  test('lets the browser reuse its stylesheet until it changes', async ({
+    page,
+  }) => {
+    const first = await page.request.get('./app.css');
+    const again = await page.request.get('./app.css', {
+      headers: { 'If-None-Match': first.headers().etag ?? '' },
+    });
+
+    expect(first.headers()['cache-control']).toBe('no-cache');
+    expect(again.status()).toBe(304);
+  });
 });

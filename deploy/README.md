@@ -130,7 +130,11 @@ The Nest API behind `/nfl/api/` has to stop in the same step the new server star
 
    ```
    nginx -t && systemctl reload nginx
+   curl -sI -H 'Accept-Encoding: gzip' https://nfl-tippspiel.de/tippspiel/login | grep -i content-encoding
    ```
+
+   The last line must print `Content-Encoding: gzip`.
+   By the end of a season the betting page is a megabyte of HTML and every save reloads it, so uncompressed it would cost each player a megabyte per save.
 
 ## Back to the Nest API
 
