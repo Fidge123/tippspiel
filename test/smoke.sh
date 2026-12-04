@@ -18,6 +18,13 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
+listening=$(ss -Hltn "sport = :${PORT}" | awk '{print $4}')
+if [ "$listening" != "127.0.0.1:${PORT}" ]; then
+  echo "listens on ${listening}, expected 127.0.0.1:${PORT} only" >&2
+  exit 1
+fi
+echo "listens on ${listening}"
+
 expect_status() {
   local path="$1" want="$2" got
   got=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}${path}")

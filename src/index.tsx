@@ -19,4 +19,5 @@ console.log(
   `tippspiel listening on ${port}${basePath} season=${currentSeason()} jobs=${jobsEnabled ? 'on' : 'off'} alerts=${adminEmail ?? 'none'}`,
 );
 
-export default { fetch: app.fetch, port };
+// Only nginx may reach it, because the rate limiter trusts the X-Real-IP header nginx sets.
+export default { fetch: app.fetch, hostname: '127.0.0.1', port };

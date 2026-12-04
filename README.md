@@ -27,7 +27,7 @@ The server prints what it resolved on startup and refuses to start on a missing 
 | Path               | What                                                                                      |
 | ------------------ | ----------------------------------------------------------------------------------------- |
 | `src/app.tsx`      | The Hono app and its routes                                                               |
-| `src/index.tsx`    | The Bun entry. Checks the environment, starts the jobs, exports `{ fetch, port }`         |
+| `src/index.tsx`    | The Bun entry. Checks the environment, starts the jobs, listens on `127.0.0.1`            |
 | `src/routes/`      | Route handlers, grouped by the page they serve                                            |
 | `src/leaderboard/` | The one leaderboard query and the assembly on top of it                                   |
 | `src/schedule/`    | The schedule read, and the bet, doubler and spoiler writes                                |

@@ -1,6 +1,6 @@
 # Deploying the Hono server
 
-The server answers every path under `/tippspiel` on port 5002.
+The server answers every path under `/tippspiel` on `127.0.0.1:5002`, so nginx is the only way in.
 The SPA build and the Nest API it replaced are gone, so nginx no longer splits traffic between two applications.
 
 ## URL layout
@@ -74,7 +74,7 @@ systemctl restart tippspiel-server
 
 Run `bun ci` instead of `bun run deploy` when you need the test tooling on the box, and `bun run deploy` again afterwards to get back to the runtime set.
 
-Confirm it survives a reboot rather than assuming it: `systemctl reboot`, then `curl -sf localhost:5002/tippspiel/health`.
+Confirm it survives a reboot rather than assuming it: `systemctl reboot`, then `curl -sf 127.0.0.1:5002/tippspiel/health`.
 
 ## Monitoring
 
@@ -182,7 +182,7 @@ A season with no recordings fails with the date of the earliest one; leave it ou
 Without a mail key and without jobs it mails nobody and leaves ESPN alone.
 The local `SITE_URL` lets the CSRF check accept forms sent through the tunnel, and `INSECURE_COOKIES` lets the session cookie work over plain http.
 
-From your own computer, run `ssh -L 5003:localhost:5003 <server>` and open `http://localhost:5003/tippspiel/login`.
+From your own computer, run `ssh -L 5003:127.0.0.1:5003 <server>` and open `http://localhost:5003/tippspiel/login`.
 Then check that:
 
 - your account logs in with its existing password;
@@ -206,7 +206,7 @@ The Nest API behind `/nfl/api/` has to stop in the same step the new server star
 
    ```
    systemctl start tippspiel-server
-   curl -sf localhost:5002/tippspiel/health
+   curl -sf 127.0.0.1:5002/tippspiel/health
    ```
 
 5. In the `server` block that serves `nfl-tippspiel.de`, replace the `/tippspiel` blocks with `nginx.conf.example` and delete the `/nfl/api/` block, then:
