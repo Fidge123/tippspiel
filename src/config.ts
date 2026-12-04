@@ -7,7 +7,13 @@ export const cookieSecret = env.COOKIE_SECRET ?? 'insecure-development-secret';
 export const secureCookies = env.INSECURE_COOKIES !== 'true';
 export const siteUrl = env.SITE_URL ?? 'https://nfl-tippspiel.de';
 export const adminEmail = env.EMAIL;
-export const season = Number(env.SEASON ?? 2026);
+export function currentSeason(today: Date = new Date()): number {
+  if (env.SEASON !== undefined) {
+    return Number(env.SEASON);
+  }
+  // The Super Bowl is in February, so a season ends in the year after it starts.
+  return today.getMonth() < 2 ? today.getFullYear() - 1 : today.getFullYear();
+}
 export const imageUrl = env.IMAGE_URL ?? 'https://nfl-tippspiel.de/logos/';
 // Every browser test logs in from 127.0.0.1, so they would share one bucket.
 export const rateLimitEnabled = env.RATE_LIMIT_DISABLED !== 'true';

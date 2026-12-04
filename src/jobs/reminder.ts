@@ -1,4 +1,4 @@
-import { basePath, season, siteUrl } from '../config';
+import { basePath, currentSeason, siteUrl } from '../config';
 import { db } from '../db/kysely';
 import { sendEmail } from '../email/send';
 import { loadHTML, loadTXT } from '../email/templates';
@@ -16,7 +16,9 @@ function formatKickoff(date: Date): string {
   });
 }
 
-export async function betReminder(year: number = season): Promise<void> {
+export async function betReminder(
+  year: number = currentSeason(),
+): Promise<void> {
   const now = new Date();
   const soon = new Date(now.getTime() + THIRTY_FOUR_HOURS);
 

@@ -1,5 +1,5 @@
 import { db } from '../db/kysely';
-import { season } from '../config';
+import { currentSeason } from '../config';
 import {
   BASE_URL,
   fetchEspn,
@@ -61,7 +61,9 @@ async function upsertTeam(
     .execute();
 }
 
-export async function importMasterData(year: number = season): Promise<void> {
+export async function importMasterData(
+  year: number = currentSeason(),
+): Promise<void> {
   const data = await loadGroups();
 
   await recordToFile('groups', data);
@@ -198,7 +200,9 @@ async function upsertBye(teamId: string, weekId: string): Promise<void> {
   }
 }
 
-export async function importSchedule(year: number = season): Promise<void> {
+export async function importSchedule(
+  year: number = currentSeason(),
+): Promise<void> {
   for (let week = 1; week <= regularSeason.weeks; week++) {
     await importWeek({ year, seasontype: regularSeason.seasonType, week });
   }

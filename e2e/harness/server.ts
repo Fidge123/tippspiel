@@ -2,6 +2,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { resolve } from 'node:path';
 import { appPath } from './ports';
+import { season } from './seed';
 
 const root = resolve(import.meta.dirname, '../..');
 
@@ -25,6 +26,8 @@ export async function startServer(
     COOKIE_SECRET: 'e2e-cookie-secret',
     EMAIL: 'admin@example.invalid',
     INSECURE_COOKIES: 'true',
+    // The seed is one fixed season, whatever the calendar says.
+    SEASON: String(season),
     RATE_LIMIT_DISABLED: 'true',
     // The imports call ESPN for real.
     JOBS_DISABLED: 'true',

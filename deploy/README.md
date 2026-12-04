@@ -30,13 +30,16 @@ Tailwind is a runtime dependency rather than a development one because the servi
 | `COOKIE_SECRET`                                      | yes      | Signs the session cookie. Rotating it logs everyone out                               |
 | `EMAIL`                                              | no       | Where the admin alerts go. Unset means a failed import stays silent                   |
 | `SMTP2GO_API_KEY`                                    | no       | Unset means no mail is sent at all, so nobody can register or reset a password        |
-| `SEASON`                                             | no       | The season the jobs import and remind for. Defaults to 2026                           |
+| `SEASON`                                             | no       | Pins the season the jobs import and remind for and new leagues belong to              |
 | `R2_API`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | no       | Where the imports record their ESPN responses                                         |
 | `JOBS_DISABLED`                                      | no       | `true` stops the scheduled jobs from registering. For dev and tests, never production |
 
 The server checks all of these on startup.
 A missing `DATABASE_URL` or `COOKIE_SECRET`, or a value it cannot parse, is a `FATAL` line and a refusal to start, because there is no useful way to run without them: an unset `COOKIE_SECRET` would fall back to the development key that ships in the repository, and anyone reading it could forge a session.
 Everything else that is missing is a `WARN` line naming what stops working, and the server starts.
+
+Leave `SEASON` unset in production.
+The season then follows the calendar: from March on it is the current year, and in January and February it is still the previous one, because the Super Bowl falls in February.
 
 The R2 credentials are not optional in practice.
 Every ESPN response an import reads is written to that bucket, and the recorded corpus is what the golden master in `test/replay` replays.

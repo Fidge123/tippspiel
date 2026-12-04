@@ -1,4 +1,4 @@
-import { season } from '../config';
+import { currentSeason } from '../config';
 import { db } from '../db/kysely';
 
 export type LeagueError =
@@ -61,7 +61,7 @@ export async function createLeague(
     .execute(async (trx) => {
       const league = await trx
         .insertInto('league')
-        .values({ name: name.trim(), season })
+        .values({ name: name.trim(), season: currentSeason() })
         .returning('id')
         .executeTakeFirstOrThrow();
 
