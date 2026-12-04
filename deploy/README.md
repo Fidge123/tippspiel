@@ -265,6 +265,8 @@ sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 
+That leaves the checkout on no branch, so `git pull` fails until `sudo -u tippspiel git checkout master` puts it back.
+
 Rehearse this against the live site once, and record here how long it actually took.
 A rollback that has never been run is a plan rather than a capability.
 
