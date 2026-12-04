@@ -16,13 +16,15 @@ The session cookie gets `Path=/tippspiel` for the same reason.
 useradd --system --home /srv/tippspiel tippspiel
 git clone https://github.com/Fidge123/tippspiel /srv/tippspiel
 chown -R tippspiel:tippspiel /srv/tippspiel
-cd /srv/tippspiel && bun run deploy
+cd /srv/tippspiel && sudo -u tippspiel bun run deploy
 ```
+
+Run git and bun in the checkout as `tippspiel`, as every command below does: git refuses to work in a checkout another user owns, root included.
 
 Give the new server a directory of its own.
 If the Nest API runs from a checkout of this repository, leave that checkout as it is until "Retire the old app" below: this branch deletes `backend/` and `frontend/`, so a `git pull` there takes away the way back.
 
-`bun run deploy` is `bun ci --production`, which installs the seven runtime dependencies and none of the test, lint or type tooling: 50 MB rather than 314 MB.
+`bun run deploy` is `bun ci --production`, which installs the seven runtime dependencies and none of the test, lint or type tooling: 43 MB rather than 309 MB.
 Tailwind is a runtime dependency rather than a development one because the service builds its own stylesheet on every start, which is what keeps that file from ever being stale.
 
 `/etc/tippspiel/server.env` should be `0600` and owned by root:
@@ -64,8 +66,9 @@ The application itself runs from the `.ts` and `.tsx` sources, with no build ste
 ## Updating
 
 ```
-cd /srv/tippspiel && git pull
-bun run deploy
+cd /srv/tippspiel
+sudo -u tippspiel git pull
+sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 
@@ -167,9 +170,14 @@ gunzip -c /root/tippspiel-<date>.sql.gz | psql -q -v ON_ERROR_STOP=1 "$REHEARSAL
 cd /srv/tippspiel
 sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" bun run migrate
 sudo -u tippspiel bun run build:css
+sudo -E -u tippspiel DATABASE_URL="$REHEARSAL_URL" bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025
 sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" PORT=5003 SITE_URL=http://localhost:5003 \
   INSECURE_COOKIES=true JOBS_DISABLED=true bun run src/index.tsx
 ```
+
+The backfill line is a dry run of step 6 of the cut over: it prints each finished season's final standings from the recordings in R2 and writes nothing.
+Check one season's seeds against its real final standings.
+A season with no recordings fails with the date of the earliest one; leave it out of step 6, since there is nothing to recover it from.
 
 Without a mail key and without jobs it mails nobody and leaves ESPN alone.
 The local `SITE_URL` lets the CSRF check accept forms sent through the tunnel, and `INSECURE_COOKIES` lets the session cookie work over plain http.
@@ -211,6 +219,16 @@ The Nest API behind `/nfl/api/` has to stop in the same step the new server star
    The last line must print `Content-Encoding: gzip`.
    By the end of a season the betting page is a megabyte of HTML and every save reloads it, so uncompressed it would cost each player a megabyte per save.
 
+6. Record each finished season's final standings, with the seasons the rehearsal's dry run printed (#40):
+
+   ```
+   (set -a; . /etc/tippspiel/server.env; set +a; cd /srv/tippspiel &&
+     sudo -E -u tippspiel bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025 --write)
+   ```
+
+   Until then a finished season is scored with the seeds of the newest import, as the Nest API scored it, so past leaderboards can change.
+   The imports record the current season themselves.
+
 ## Back to the Nest API
 
 If the cut over goes wrong, the Nest API still runs against the migrated database, because the migrations only add tables.
@@ -241,7 +259,9 @@ Remove the old checkout, its build, its start-up entry and the SPA build.
 Once the Nest API is gone, rolling back means checking out the previous commit and restarting:
 
 ```
-cd /srv/tippspiel && git checkout <previous> && bun run deploy
+cd /srv/tippspiel
+sudo -u tippspiel git checkout <previous>
+sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 

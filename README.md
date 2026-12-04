@@ -27,7 +27,7 @@ The server prints what it resolved on startup and refuses to start on a missing 
 | Path               | What                                                                                      |
 | ------------------ | ----------------------------------------------------------------------------------------- |
 | `src/app.tsx`      | The Hono app and its routes                                                               |
-| `src/index.tsx`    | The Bun entry. Adds static file serving and exports `{ fetch, port }` for `Bun.serve`     |
+| `src/index.tsx`    | The Bun entry. Checks the environment, starts the jobs, exports `{ fetch, port }`         |
 | `src/routes/`      | Route handlers, grouped by the page they serve                                            |
 | `src/leaderboard/` | The one leaderboard query and the assembly on top of it                                   |
 | `src/schedule/`    | The schedule read, and the bet, doubler and spoiler writes                                |
@@ -52,7 +52,7 @@ The server prints what it resolved on startup and refuses to start on a missing 
 | Command                    | What                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------- |
 | `bun run test`             | Unit and route tests, no database                                             |
-| `bun run test:integration` | The auth flows against a real Postgres, via `TEST_DATABASE_URL`               |
+| `bun run test:integration` | Every test that needs a real Postgres, via `TEST_DATABASE_URL`                |
 | `bun run test:replay`      | The golden master: a recorded season imported week by week, see `test/replay` |
 | `bun run test:delivery`    | One real mail through SMTP2GO, see `test/delivery`                            |
 | `bun run test:browser`     | The Playwright suite in `e2e/`, the one thing that still runs on Node         |
@@ -64,7 +64,7 @@ Bun runs test files one after another unless `--parallel` says otherwise, which 
 ## The leaderboard
 
 `src/leaderboard/query.ts` reads the whole table in one query.
-The Nest controller issued two per league member on top of three collection reads, which is 43 round trips for a twenty-person league.
+The Nest API's leaderboard call alone sent 9 to 67 queries for a twenty-player league, more as the playoffs went on.
 `leaderboard.integration.test.ts` pins the new count at five, none of them per member.
 
 The reveal rules are applied after the read rather than folded into it, because hiding is about who is asking, not about the data.
