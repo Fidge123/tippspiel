@@ -1,90 +1,42 @@
 import type { FC } from 'hono/jsx';
 
-const WeekExample: FC = () => (
+const Example: FC<{ head: string[]; rows: string[][] }> = ({ head, rows }) => (
   <table class="mt-2 text-sm">
     <thead>
       <tr>
-        <th>Tipp</th>
-        <th>Einsatz</th>
-        <th>Ergebnis</th>
-        <th>Punkte</th>
+        {head.map((cell) => (
+          <th>{cell}</th>
+        ))}
       </tr>
     </thead>
     <tbody>
-      <tr>
-        <td>Ravens</td>
-        <td>3</td>
-        <td>Ravens gewinnen</td>
-        <td>+3</td>
-      </tr>
-      <tr>
-        <td>Ravens 🌟</td>
-        <td>3</td>
-        <td>Ravens gewinnen</td>
-        <td>+6</td>
-      </tr>
-      <tr>
-        <td>Ravens</td>
-        <td>3</td>
-        <td>Ravens verlieren</td>
-        <td>-3</td>
-      </tr>
-      <tr>
-        <td>Ravens 🌟</td>
-        <td>3</td>
-        <td>Ravens verlieren</td>
-        <td>-3</td>
-      </tr>
-      <tr>
-        <td>Ravens</td>
-        <td>3</td>
-        <td>Unentschieden</td>
-        <td>0</td>
-      </tr>
-      <tr>
-        <td>Ravens</td>
-        <td>3</td>
-        <td>Ravens gewinnen, höchstens ein Drittel tippte so</td>
-        <td>+4</td>
-      </tr>
-      <tr>
-        <td>kein Tipp</td>
-        <td>—</td>
-        <td>beliebig</td>
-        <td>-1</td>
-      </tr>
+      {rows.map((row) => (
+        <tr>
+          {row.map((cell) => (
+            <td>{cell}</td>
+          ))}
+        </tr>
+      ))}
     </tbody>
   </table>
 );
 
-const DivisionExample: FC = () => (
-  <table class="mt-2 text-sm">
-    <thead>
-      <tr>
-        <th>Tipp</th>
-        <th>Punkte</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Bills &gt; Dolphins &gt; Patriots &gt; Jets</td>
-        <td>7 + 1 + 1 + 1 + 5 = 15</td>
-      </tr>
-      <tr>
-        <td>Bills &gt; Patriots &gt; Dolphins &gt; Jets</td>
-        <td>7 + 1 = 8</td>
-      </tr>
-      <tr>
-        <td>Dolphins &gt; Bills &gt; Patriots &gt; Jets</td>
-        <td>1 + 1 = 2</td>
-      </tr>
-      <tr>
-        <td>Jets &gt; Patriots &gt; Dolphins &gt; Bills</td>
-        <td>0</td>
-      </tr>
-    </tbody>
-  </table>
-);
+const weekRows = [
+  ['Ravens', '3', 'Ravens gewinnen', '+3'],
+  ['Ravens 🌟', '3', 'Ravens gewinnen', '+6'],
+  ['Ravens', '3', 'Ravens verlieren', '-3'],
+  ['Ravens 🌟', '3', 'Ravens verlieren', '-3'],
+  ['Ravens', '3', 'Unentschieden', '0'],
+  ['Ravens', '3', 'Ravens gewinnen, höchstens ein Drittel tippte so', '+4'],
+  ['kein Tipp', '—', 'beliebig', '-1'],
+];
+
+const divisionRows = [
+  ['Bills > Dolphins > Patriots > Jets', '7 + 1 + 1 + 1 + 5 = 15'],
+  ['Bills > Patriots > Dolphins > Jets', '7 + 1 = 8'],
+  ['Dolphins > Bills > Patriots > Jets', '1 + 1 = 2'],
+  ['Jets > Patriots > Dolphins > Bills', '0'],
+];
 
 export const Rules: FC = () => (
   <article class="p-4">
@@ -129,7 +81,10 @@ export const Rules: FC = () => (
       </p>
       <details>
         <summary class="cursor-pointer">Beispiel</summary>
-        <WeekExample />
+        <Example
+          head={['Tipp', 'Einsatz', 'Ergebnis', 'Punkte']}
+          rows={weekRows}
+        />
       </details>
     </section>
     <section class="py-2">
@@ -158,7 +113,7 @@ export const Rules: FC = () => (
           Angenommen die Division endet mit Bills &gt; Dolphins &gt; Patriots
           &gt; Jets.
         </p>
-        <DivisionExample />
+        <Example head={['Tipp', 'Punkte']} rows={divisionRows} />
       </details>
     </section>
   </article>
