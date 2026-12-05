@@ -134,6 +134,10 @@ The places the SPA used script are replaced rather than reimplemented:
 
 ## Node
 
-Bun runs everything except the browser suite.
+Bun runs the server, its jobs, the tests and the stylesheet build.
 Playwright's test runner is the one tool that does not work under Bun, where it finds no tests and exits 0, so `.nvmrc` stays and `browser` is the only CI job that installs Node.
-That is also why the Bun runtime is opted into per script rather than through `bunfig.toml`: a repository-wide `[run] bun = true` shims `node` itself, which would have sent the browser suite to Bun and turned it into a green run of nothing.
+
+`bun run` honours a tool's `#!/usr/bin/env node` line, so `lint` and `typecheck` run on whichever Node comes first on the `PATH`, and on Bun only where there is none.
+The service runs `build:css` on every start, so that script forces Bun with `bun x --bun` rather than depend on a Node the deploy never installs.
+It is `bun x` because Bun's installer does not create the `bunx` link.
+The Bun runtime is opted into per script like that rather than through `bunfig.toml`, because a repository-wide `[run] bun = true` shims `node` itself, which would have sent the browser suite to Bun and turned it into a green run of nothing.
