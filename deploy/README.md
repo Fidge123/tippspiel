@@ -16,9 +16,12 @@ The session cookie gets `Path=/tippspiel` for the same reason.
 useradd --system --home /srv/tippspiel tippspiel
 git clone https://github.com/Fidge123/tippspiel /srv/tippspiel
 chown -R tippspiel:tippspiel /srv/tippspiel
-cd /srv/tippspiel && sudo -u tippspiel bun run deploy
+cd /srv/tippspiel
+curl -fsSL https://bun.com/install | BUN_INSTALL=/usr/local bash -s "bun-v$(cat .bun-version)"
+sudo -u tippspiel bun run deploy
 ```
 
+The installer puts Bun at `/usr/local/bin/bun`, where the unit starts it, in the version `.bun-version` pins and CI tests with.
 Run git and bun in the checkout as `tippspiel`, as every command below does: git refuses to work in a checkout another user owns, root included.
 
 Give the new server a directory of its own.
@@ -72,9 +75,13 @@ The commands below that run the app outside the unit set it too.
 ```
 cd /srv/tippspiel
 sudo -u tippspiel git pull
+[ "$(/usr/local/bin/bun --version)" = "$(cat .bun-version)" ] ||
+  curl -fsSL https://bun.com/install | BUN_INSTALL=/usr/local bash -s "bun-v$(cat .bun-version)"
 sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
+
+The third line reinstalls Bun only when the pull changed `.bun-version`.
 
 Run `bun ci` instead of `bun run deploy` when you need the test tooling on the box, and `bun run deploy` again afterwards to get back to the runtime set.
 
@@ -276,10 +283,13 @@ Once the Nest API is gone, rolling back means checking out the previous commit a
 ```
 cd /srv/tippspiel
 sudo -u tippspiel git checkout <previous>
+[ "$(/usr/local/bin/bun --version)" = "$(cat .bun-version)" ] ||
+  curl -fsSL https://bun.com/install | BUN_INSTALL=/usr/local bash -s "bun-v$(cat .bun-version)"
 sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 
+If the change being rolled back was a Bun upgrade, the third line is what undoes it.
 That leaves the checkout on no branch, so `git pull` fails until `sudo -u tippspiel git checkout master` puts it back.
 
 Rehearse this against the live site once, and record here how long it actually took.
