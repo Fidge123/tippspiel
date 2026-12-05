@@ -11,8 +11,7 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
-const { hash, newSalt } = await import('../auth/password');
+const { createSchema, insertUser, truncate } = await import('../db/fixture');
 const writes = await import('./writes');
 const { scheduleFor } = await import('./query');
 
@@ -26,24 +25,6 @@ let alice: string;
 let outsider: string;
 let upcoming: string;
 let started: string;
-
-async function user(name: string): Promise<string> {
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: `${name}@example.invalid`,
-      name,
-      salt: salt.toString('hex'),
-      password: (await hash('x', salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return row.id;
-}
 
 async function seed() {
   await db().insertInto('division').values({ name: 'AFC North' }).execute();
@@ -116,8 +97,8 @@ async function seed() {
   league = rows[0]!.id;
   otherLeague = rows[1]!.id;
 
-  alice = await user('alice');
-  outsider = await user('outsider');
+  alice = await insertUser('alice');
+  outsider = await insertUser('outsider');
   await db()
     .insertInto('member')
     .values({ leagueId: league, userId: alice })
@@ -318,7 +299,7 @@ describe('the spoiler toggle', () => {
 
 describe('the schedule read', () => {
   it('reports the votes of the league and nobody else', async () => {
-    const bob = await user('bob');
+    const bob = await insertUser('bob');
     await db()
       .insertInto('member')
       .values([

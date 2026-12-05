@@ -11,8 +11,7 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
-const { hash, newSalt } = await import('../auth/password');
+const { createSchema, insertUser, truncate } = await import('../db/fixture');
 const w = await import('./writes');
 const q = await import('./query');
 
@@ -24,24 +23,6 @@ const DAY = 24 * 60 * 60 * 1000;
 let league: string;
 let alice: string;
 let outsider: string;
-
-async function user(name: string): Promise<string> {
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: `${name}@example.invalid`,
-      name,
-      salt: salt.toString('hex'),
-      password: (await hash('x', salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return row.id;
-}
 
 async function seed(firstKickoff: Date) {
   await db()
@@ -107,8 +88,8 @@ async function seed(firstKickoff: Date) {
     .executeTakeFirstOrThrow();
   league = row.id;
 
-  alice = await user('alice');
-  outsider = await user('outsider');
+  alice = await insertUser('alice');
+  outsider = await insertUser('outsider');
   await db()
     .insertInto('member')
     .values({ leagueId: league, userId: alice })

@@ -11,7 +11,7 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
+const { createSchema, insertUser, truncate } = await import('../db/fixture');
 const { createLeague } = await import('../leagues/writes');
 const { cleanUp } = await import('./cleanup');
 
@@ -19,27 +19,6 @@ const DAY = 24 * 60 * 60 * 1000;
 
 function daysAgo(days: number): Date {
   return new Date(Date.now() - days * DAY);
-}
-
-async function user(
-  name: string,
-  { verified, createdAt }: { verified: boolean; createdAt: Date },
-): Promise<string> {
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: `${name}@example.invalid`,
-      name,
-      salt: '00',
-      password: '00',
-      settings: JSON.stringify({}),
-      consentedAt: createdAt,
-      createdAt,
-      verified,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return row.id;
 }
 
 async function verifyToken(userId: string, createdAt: Date): Promise<void> {
@@ -64,11 +43,11 @@ afterAll(closeDatabase);
 
 describe('the hourly clean-up', () => {
   it('removes an expired unconfirmed account even from a league', async () => {
-    const admin = await user('admin', {
+    const admin = await insertUser('admin', {
       verified: true,
       createdAt: daysAgo(30),
     });
-    const expired = await user('expired', {
+    const expired = await insertUser('expired', {
       verified: false,
       createdAt: daysAgo(8),
     });
@@ -92,7 +71,7 @@ describe('the hourly clean-up', () => {
   });
 
   it('keeps an unconfirmed account while a resent link is still valid', async () => {
-    const waiting = await user('waiting', {
+    const waiting = await insertUser('waiting', {
       verified: false,
       createdAt: daysAgo(8),
     });
@@ -105,8 +84,8 @@ describe('the hourly clean-up', () => {
   });
 
   it('keeps a new unconfirmed account and an old confirmed one', async () => {
-    await user('fresh', { verified: false, createdAt: daysAgo(1) });
-    await user('veteran', { verified: true, createdAt: daysAgo(400) });
+    await insertUser('fresh', { verified: false, createdAt: daysAgo(1) });
+    await insertUser('veteran', { verified: true, createdAt: daysAgo(400) });
 
     expect((await cleanUp()).users).toBe(0);
     expect(await names()).toEqual(['fresh', 'veteran']);

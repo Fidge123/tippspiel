@@ -14,15 +14,15 @@ env.INSECURE_COOKIES = 'true';
 
 const { app } = await import('../app');
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
-const { hash, newSalt } = await import('../auth/password');
+const { createSchema, form, insertUser, PASSWORD, truncate } = await import(
+  '../db/fixture'
+);
 const { resetRateLimits } = await import('../auth/rateLimit');
 
 const BASE = '/tippspiel';
 const SEASON = 2026;
 const DIVISION = 'AFC North';
 const DAY = 24 * 60 * 60 * 1000;
-const PASSWORD = 'a-good-enough-password';
 
 let cookie: string;
 
@@ -69,20 +69,7 @@ async function seed(firstKickoff: Date) {
     })
     .execute();
 
-  const salt = newSalt();
-  const alice = await db()
-    .insertInto('user')
-    .values({
-      email: 'alice@example.invalid',
-      name: 'alice',
-      salt: salt.toString('hex'),
-      password: (await hash(PASSWORD, salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
+  const alice = await insertUser('alice');
   const league = await db()
     .insertInto('league')
     .values({ name: 'Testliga', season: SEASON })
@@ -90,7 +77,7 @@ async function seed(firstKickoff: Date) {
     .executeTakeFirstOrThrow();
   await db()
     .insertInto('member')
-    .values({ leagueId: league.id, userId: alice.id })
+    .values({ leagueId: league.id, userId: alice })
     .execute();
 
   const login = await app.request(`${BASE}/login`, {
@@ -110,17 +97,7 @@ async function seed(firstKickoff: Date) {
     .join('; ');
 }
 
-function form(fields: Record<string, string>): RequestInit {
-  return {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      'sec-fetch-site': 'same-origin',
-      cookie,
-    },
-    body: new URLSearchParams(fields).toString(),
-  };
-}
+const post = (fields: Record<string, string>) => form(fields, cookie);
 
 async function storedOrder() {
   return db()
@@ -142,7 +119,7 @@ describe('before the season', () => {
   it('saves the listed order with one team moved up', async () => {
     const response = await app.request(
       `${BASE}/division`,
-      form({ division: DIVISION, move: 'CIN:up' }),
+      post({ division: DIVISION, move: 'CIN:up' }),
     );
 
     expect(response.status).toBe(303);
@@ -157,11 +134,11 @@ describe('before the season', () => {
   it('moves from the saved order, not the listed one', async () => {
     await app.request(
       `${BASE}/division`,
-      form({ division: DIVISION, move: 'CLE:up' }),
+      post({ division: DIVISION, move: 'CLE:up' }),
     );
     await app.request(
       `${BASE}/division`,
-      form({ division: DIVISION, move: 'CLE:up' }),
+      post({ division: DIVISION, move: 'CLE:up' }),
     );
 
     expect(await storedOrder()).toEqual([
@@ -172,7 +149,7 @@ describe('before the season', () => {
   it('leaves the order alone when the top team is moved up', async () => {
     await app.request(
       `${BASE}/division`,
-      form({ division: DIVISION, move: 'BAL:up' }),
+      post({ division: DIVISION, move: 'BAL:up' }),
     );
 
     expect(await storedOrder()).toEqual([
@@ -184,7 +161,7 @@ describe('before the season', () => {
     const move = () =>
       app.request(
         `${BASE}/division`,
-        form({ division: DIVISION, move: 'CLE:up' }),
+        post({ division: DIVISION, move: 'CLE:up' }),
       );
 
     const responses = await Promise.all([move(), move()]);
@@ -197,7 +174,7 @@ describe('before the season', () => {
 
   it('keeps one champion when two picks arrive at once', async () => {
     const pick = (team: string) =>
-      app.request(`${BASE}/division/champion`, form({ team }));
+      app.request(`${BASE}/division/champion`, post({ team }));
 
     const responses = await Promise.all([pick('CIN'), pick('PIT')]);
 
@@ -210,7 +187,7 @@ describe('before the season', () => {
   it('saves the champion a team button names', async () => {
     const response = await app.request(
       `${BASE}/division/champion`,
-      form({ team: 'CIN' }),
+      post({ team: 'CIN' }),
     );
 
     expect(response.status).toBe(303);
@@ -230,7 +207,7 @@ describe('once the season has started', () => {
   it('refuses a move and says why', async () => {
     const response = await app.request(
       `${BASE}/division`,
-      form({ division: DIVISION, move: 'CIN:up' }),
+      post({ division: DIVISION, move: 'CIN:up' }),
     );
 
     expect(response.status).toBe(400);

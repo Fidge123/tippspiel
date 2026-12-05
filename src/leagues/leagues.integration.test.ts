@@ -11,8 +11,7 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
-const { hash, newSalt } = await import('../auth/password');
+const { createSchema, insertUser, truncate } = await import('../db/fixture');
 const w = await import('./writes');
 const { leaguesOfUser } = await import('./query');
 
@@ -21,30 +20,12 @@ let member: string;
 let stranger: string;
 let league: string;
 
-async function user(name: string): Promise<string> {
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: `${name}@example.invalid`,
-      name,
-      salt: salt.toString('hex'),
-      password: (await hash('x', salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return row.id;
-}
-
 beforeAll(createSchema);
 beforeEach(async () => {
   await truncate();
-  admin = await user('admin');
-  member = await user('member');
-  stranger = await user('stranger');
+  admin = await insertUser('admin');
+  member = await insertUser('member');
+  stranger = await insertUser('stranger');
 
   const created = await w.createLeague('Testliga', admin);
   league = created.id!;
@@ -119,7 +100,7 @@ describe('adding a member', () => {
   });
 
   it('is refused for an account that is not confirmed yet', async () => {
-    const pending = await user('pending');
+    const pending = await insertUser('pending');
     await db()
       .updateTable('user')
       .set({ verified: false })

@@ -11,9 +11,8 @@ import {
 env.DATABASE_URL = env.TEST_DATABASE_URL;
 
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
+const { createSchema, insertUser, truncate } = await import('../db/fixture');
 const { buildLeaderboard } = await import('./build');
-const { hash, newSalt } = await import('../auth/password');
 
 const SEASON = 2026;
 // League, current week, the member read, finished games, the champion.
@@ -24,24 +23,6 @@ const TEAMS = ['BAL', 'CIN', 'CLE', 'PIT'];
 let league: string;
 let alice: string;
 let bob: string;
-
-async function user(name: string): Promise<string> {
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: `${name}@example.invalid`,
-      name,
-      salt: salt.toString('hex'),
-      password: (await hash('irrelevant', salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  return row.id;
-}
 
 async function seedWorld(weekEnd: Date, seasontype = 2, week = 1) {
   await db().insertInto('division').values({ name: DIVISION }).execute();
@@ -111,8 +92,8 @@ async function seedWorld(weekEnd: Date, seasontype = 2, week = 1) {
     .executeTakeFirstOrThrow();
   league = row.id;
 
-  alice = await user('alice');
-  bob = await user('bob');
+  alice = await insertUser('alice');
+  bob = await insertUser('bob');
   await db()
     .insertInto('member')
     .values([

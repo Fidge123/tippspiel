@@ -14,15 +14,15 @@ env.INSECURE_COOKIES = 'true';
 
 const { app } = await import('../app');
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
-const { hash, newSalt } = await import('../auth/password');
+const { createSchema, form, insertUser, PASSWORD, truncate } = await import(
+  '../db/fixture'
+);
 const { resetRateLimits } = await import('../auth/rateLimit');
 
 const BASE = '/tippspiel';
 const SEASON = 2026;
 const WEEK = `${SEASON}-2-1`;
 const HOUR = 60 * 60 * 1000;
-const PASSWORD = 'a-good-enough-password';
 
 let league: string;
 let alice: string;
@@ -88,21 +88,7 @@ async function seed() {
     ])
     .execute();
 
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email: 'alice@example.invalid',
-      name: 'alice',
-      salt: salt.toString('hex'),
-      password: (await hash(PASSWORD, salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified: true,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-  alice = row.id;
+  alice = await insertUser('alice');
 
   const leagueRow = await db()
     .insertInto('league')
@@ -133,17 +119,7 @@ async function seed() {
     .join('; ');
 }
 
-function form(fields: Record<string, string>): RequestInit {
-  return {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      'sec-fetch-site': 'same-origin',
-      cookie,
-    },
-    body: new URLSearchParams(fields).toString(),
-  };
-}
+const post = (fields: Record<string, string>) => form(fields, cookie);
 
 beforeAll(createSchema);
 beforeEach(async () => {
@@ -204,7 +180,7 @@ describe('saving a week', () => {
   it('stores the bets and the doubler and returns to the week', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'home',
@@ -230,7 +206,7 @@ describe('saving a week', () => {
     const save = () =>
       app.request(
         `${BASE}/week`,
-        form({
+        post({
           league,
           action: `save:${WEEK}`,
           [`winner-${upcoming}`]: 'home',
@@ -251,7 +227,7 @@ describe('saving a week', () => {
   it('skips a game left empty', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '' }),
+      post({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '' }),
     );
 
     expect(response.status).toBe(303);
@@ -261,7 +237,7 @@ describe('saving a week', () => {
   it('says so on the page when a bet comes after kickoff', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `save:${WEEK}`,
         [`winner-${started}`]: 'home',
@@ -288,7 +264,7 @@ describe('saving a week', () => {
 
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `save:${WEEK}`,
         [`winner-${started}`]: 'home',
@@ -304,7 +280,7 @@ describe('saving a week', () => {
   it('rejects a stake outside 1 to 5 and says so', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'home',
@@ -322,7 +298,7 @@ describe('saving a week', () => {
   it('shows a rejected stake again so it can be corrected', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '4' }),
+      post({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '4' }),
     );
 
     const html = await response.text();
@@ -333,7 +309,7 @@ describe('saving a week', () => {
   it('rejects a stake without a team and asks for the team', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '3' }),
+      post({ league, action: `save:${WEEK}`, [`stake-${upcoming}`]: '3' }),
     );
 
     expect(response.status).toBe(400);
@@ -346,7 +322,7 @@ describe('saving a week', () => {
   it('rejects a winner that is neither home nor away', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `save:${WEEK}`,
         [`winner-${upcoming}`]: 'sideways',
@@ -361,7 +337,7 @@ describe('saving a week', () => {
   it('says so when the doubler goes on a game that has started', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: `save:${WEEK}`, [`doubler-${WEEK}`]: started }),
+      post({ league, action: `save:${WEEK}`, [`doubler-${WEEK}`]: started }),
     );
 
     expect(response.status).toBe(400);
@@ -373,7 +349,7 @@ describe('a rejected doubler removal', () => {
   it('says so when there is nothing to remove', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: `remove-doubler:${WEEK}` }),
+      post({ league, action: `remove-doubler:${WEEK}` }),
     );
 
     expect(response.status).toBe(400);
@@ -400,7 +376,7 @@ describe('a rejected save', () => {
   it('marks the rejected game', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: 'save', [`stake-${upcoming}`]: '3' }),
+      post({ league, action: 'save', [`stake-${upcoming}`]: '3' }),
     );
 
     const html = await response.text();
@@ -412,7 +388,7 @@ describe('a rejected save', () => {
   it('marks only the earliest of several rejected games', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: 'save',
         [`winner-${started}`]: 'home',
@@ -431,7 +407,7 @@ describe('a rejected save', () => {
   it('returns a malformed form to the current week', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ action: 'save' }),
+      post({ action: 'save' }),
     );
 
     expect(response.headers.get('location')).toBe(`${BASE}/#current`);
@@ -463,7 +439,7 @@ describe('a page opened before a change made elsewhere', () => {
   it('leaves a bet it did not change alone', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: 'save',
         [`was-${upcoming}`]: 'away:3',
@@ -479,7 +455,7 @@ describe('a page opened before a change made elsewhere', () => {
   it('still saves a bet it changed', async () => {
     await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: 'save',
         [`was-${upcoming}`]: 'away:3',
@@ -494,7 +470,7 @@ describe('a page opened before a change made elsewhere', () => {
   it('leaves a doubler it did not move alone', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: 'save',
         [`was-doubler-${WEEK}`]: upcoming,
@@ -535,7 +511,7 @@ describe('the other buttons on the betting page', () => {
   it('saves what was entered when spoiler protection is toggled', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `hidden:${WEEK}:off`,
         ...pick(),
@@ -568,7 +544,7 @@ describe('the other buttons on the betting page', () => {
 
     const response = await app.request(
       `${BASE}/week`,
-      form({
+      post({
         league,
         action: `remove-doubler:${WEEK}`,
         [`doubler-${WEEK}`]: upcoming,
@@ -588,7 +564,7 @@ describe('the other buttons on the betting page', () => {
   it('returns Enter in a stake field to the week of the saved bet', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: 'save', ...pick() }),
+      post({ league, action: 'save', ...pick() }),
     );
 
     expect(response.headers.get('location')).toBe(`${BASE}/#week-${WEEK}`);
@@ -597,7 +573,7 @@ describe('the other buttons on the betting page', () => {
   it('returns to the current week when nothing changed', async () => {
     const response = await app.request(
       `${BASE}/week`,
-      form({ league, action: 'save' }),
+      post({ league, action: 'save' }),
     );
 
     expect(response.headers.get('location')).toBe(`${BASE}/#current`);
@@ -635,28 +611,16 @@ describe("other players' bets", () => {
       ['max1@example.invalid', 'home', 2],
       ['max2@example.invalid', 'away', 4],
     ] as const) {
-      const max = await db()
-        .insertInto('user')
-        .values({
-          email,
-          name: 'max',
-          salt: '00',
-          password: '00',
-          settings: JSON.stringify({}),
-          consentedAt: new Date(),
-          verified: true,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
+      const max = await insertUser('max', { email });
       await db()
         .insertInto('member')
-        .values({ leagueId: league, userId: max.id })
+        .values({ leagueId: league, userId: max })
         .execute();
       await db()
         .insertInto('bet')
         .values({
           gameId: started,
-          userId: max.id,
+          userId: max,
           leagueId: league,
           winner,
           pointDiff,

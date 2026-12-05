@@ -25,45 +25,12 @@ env.INSECURE_COOKIES = 'true';
 
 const { app } = await import('../app');
 const { closeDatabase, db } = await import('../db/kysely');
-const { createSchema, truncate } = await import('../db/fixture');
+const { createSchema, form, insertUser, PASSWORD, truncate } = await import(
+  '../db/fixture'
+);
 const { resetRateLimits } = await import('../auth/rateLimit');
-const { hash, newSalt } = await import('../auth/password');
 
 const BASE = '/tippspiel';
-const PASSWORD = 'a-good-enough-password';
-
-async function insertUser(
-  email: string,
-  { verified } = { verified: true },
-): Promise<string> {
-  const salt = newSalt();
-  const row = await db()
-    .insertInto('user')
-    .values({
-      email,
-      name: 'Testnutzer',
-      salt: salt.toString('hex'),
-      password: (await hash(PASSWORD, salt)).toString('hex'),
-      settings: JSON.stringify({}),
-      consentedAt: new Date(),
-      verified,
-    })
-    .returning('id')
-    .executeTakeFirstOrThrow();
-
-  return row.id;
-}
-
-function form(fields: Record<string, string>): RequestInit {
-  return {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      'sec-fetch-site': 'same-origin',
-    },
-    body: new URLSearchParams(fields).toString(),
-  };
-}
 
 function cookiesFrom(response: Response): string {
   return response.headers
@@ -82,11 +49,11 @@ afterAll(closeDatabase);
 
 describe('login', () => {
   it('creates a session row and redirects with 303', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
 
     expect(response.status).toBe(303);
@@ -97,10 +64,10 @@ describe('login', () => {
   });
 
   it('sends someone already logged in to the current week', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
     const login = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
 
     for (const page of ['login', 'register']) {
@@ -112,11 +79,11 @@ describe('login', () => {
   });
 
   it('sets an HttpOnly session cookie scoped to the base path', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
     const session = response.headers
       .getSetCookie()
@@ -128,10 +95,10 @@ describe('login', () => {
   });
 
   it('re-issues the cookie when the session slides', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
     const login = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
     const cookie = cookiesFrom(login);
 
@@ -156,11 +123,11 @@ describe('login', () => {
   });
 
   it('rejects a wrong password with 401 and no session', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: 'not-the-password' }),
+      form({ email: 'player@example.invalid', password: 'not-the-password' }),
     );
 
     expect(response.status).toBe(401);
@@ -170,18 +137,18 @@ describe('login', () => {
   it('sends an unconfirmed account a fresh link instead of a session', async () => {
     await app.request(
       `${BASE}/register`,
-      form({ name: 'Neu', email: 'new@example.com', password: PASSWORD }),
+      form({ name: 'Neu', email: 'new@example.invalid', password: PASSWORD }),
     );
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'new@example.com', password: PASSWORD }),
+      form({ email: 'new@example.invalid', password: PASSWORD }),
     );
 
     expect(response.status).toBe(403);
     const html = await response.text();
     expect(html).toContain('noch nicht bestätigt');
-    expect(html).toContain('value="new@example.com"');
+    expect(html).toContain('value="new@example.invalid"');
     expect(await db().selectFrom('session').selectAll().execute()).toEqual([]);
 
     const tokens = await db()
@@ -200,11 +167,14 @@ describe('login', () => {
   });
 
   it('says only that the password is wrong to an unconfirmed account', async () => {
-    await insertUser('unverified@example.com', { verified: false });
+    await insertUser('unverified', { verified: false });
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'unverified@example.com', password: 'not-the-password' }),
+      form({
+        email: 'unverified@example.invalid',
+        password: 'not-the-password',
+      }),
     );
 
     expect(response.status).toBe(401);
@@ -213,12 +183,12 @@ describe('login', () => {
   });
 
   it('reports a resend that does not go out', async () => {
-    await insertUser('unverified@example.com', { verified: false });
+    await insertUser('unverified', { verified: false });
     mailFails = true;
 
     const response = await app.request(
       `${BASE}/login`,
-      form({ email: 'unverified@example.com', password: PASSWORD }),
+      form({ email: 'unverified@example.invalid', password: PASSWORD }),
     );
 
     expect(response.status).toBe(502);
@@ -229,7 +199,7 @@ describe('login', () => {
     let forged = 1;
     const attempt = () =>
       app.request(`${BASE}/login`, {
-        ...form({ email: 'nobody@example.com', password: PASSWORD }),
+        ...form({ email: 'nobody@example.invalid', password: PASSWORD }),
         headers: {
           'content-type': 'application/x-www-form-urlencoded',
           'sec-fetch-site': 'same-origin',
@@ -245,16 +215,16 @@ describe('login', () => {
     expect(limited.status).toBe(429);
     const html = await limited.text();
     expect(html).toContain('Zu viele Versuche');
-    expect(html).toContain('value="nobody@example.com"');
+    expect(html).toContain('value="nobody@example.invalid"');
   });
 });
 
 describe('logout', () => {
   it('deletes the session row rather than only the cookie', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
     const login = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
 
     const response = await app.request(`${BASE}/logout`, {
@@ -270,10 +240,10 @@ describe('logout', () => {
 
 describe('the session-aware header', () => {
   it('shows the logged-in nav once a session exists', async () => {
-    await insertUser('player@example.com');
+    await insertUser('player');
     const login = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
 
     const html = await (
@@ -301,7 +271,7 @@ describe('register', () => {
       `${BASE}/register`,
       form({
         name: 'Neuer Nutzer',
-        email: 'new@example.com',
+        email: 'new@example.invalid',
         password: PASSWORD,
       }),
     );
@@ -320,11 +290,15 @@ describe('register', () => {
   });
 
   it('refuses a duplicate email with 409 and writes nothing', async () => {
-    await insertUser('taken@example.com');
+    await insertUser('taken');
 
     const response = await app.request(
       `${BASE}/register`,
-      form({ name: 'Zweiter', email: 'taken@example.com', password: PASSWORD }),
+      form({
+        name: 'Zweiter',
+        email: 'taken@example.invalid',
+        password: PASSWORD,
+      }),
     );
 
     expect(response.status).toBe(409);
@@ -338,7 +312,7 @@ describe('register', () => {
       `${BASE}/register`,
       form({
         name: 'Neuer Nutzer',
-        email: 'new@example.com',
+        email: 'new@example.invalid',
         password: PASSWORD,
       }),
     );
@@ -353,7 +327,11 @@ describe('register', () => {
   it('refuses a password under eight characters', async () => {
     const response = await app.request(
       `${BASE}/register`,
-      form({ name: 'Kurz', email: 'short@example.com', password: 'seven77' }),
+      form({
+        name: 'Kurz',
+        email: 'short@example.invalid',
+        password: 'seven77',
+      }),
     );
 
     expect(response.status).toBe(400);
@@ -365,7 +343,7 @@ describe('verify', () => {
   it('marks the user verified and consumes the token', async () => {
     await app.request(
       `${BASE}/register`,
-      form({ name: 'Neu', email: 'new@example.com', password: PASSWORD }),
+      form({ name: 'Neu', email: 'new@example.invalid', password: PASSWORD }),
     );
     const { userId, token } = await db()
       .selectFrom('verify')
@@ -389,7 +367,7 @@ describe('verify', () => {
   });
 
   it('rejects a token that does not belong to the user', async () => {
-    const id = await insertUser('player@example.com', { verified: false });
+    const id = await insertUser('player', { verified: false });
 
     const response = await app.request(
       `${BASE}/verify`,
@@ -407,16 +385,16 @@ describe('verify', () => {
 
 describe('reset', () => {
   it('answers the request form identically for unknown addresses', async () => {
-    await insertUser('known@example.com');
+    await insertUser('known');
 
     const known = await app.request(
       `${BASE}/reset/request`,
-      form({ email: 'known@example.com' }),
+      form({ email: 'known@example.invalid' }),
     );
     resetRateLimits();
     const unknown = await app.request(
       `${BASE}/reset/request`,
-      form({ email: 'nobody@example.com' }),
+      form({ email: 'nobody@example.invalid' }),
     );
 
     expect(known.status).toBe(unknown.status);
@@ -427,14 +405,14 @@ describe('reset', () => {
   });
 
   it('changes the password and ends every existing session', async () => {
-    const id = await insertUser('player@example.com');
+    const id = await insertUser('player');
     await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: PASSWORD }),
+      form({ email: 'player@example.invalid', password: PASSWORD }),
     );
     await app.request(
       `${BASE}/reset/request`,
-      form({ email: 'player@example.com' }),
+      form({ email: 'player@example.invalid' }),
     );
     const { token } = await db()
       .selectFrom('reset')
@@ -454,13 +432,16 @@ describe('reset', () => {
     resetRateLimits();
     const relogin = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: 'a-brand-new-password' }),
+      form({
+        email: 'player@example.invalid',
+        password: 'a-brand-new-password',
+      }),
     );
     expect(relogin.status).toBe(303);
   });
 
   it('rate limits the reset form to one attempt a minute', async () => {
-    const id = await insertUser('player@example.com');
+    const id = await insertUser('player');
     const attempt = () =>
       app.request(
         `${BASE}/reset`,
@@ -476,10 +457,10 @@ describe('reset', () => {
   });
 
   it('confirms an account that never opened its verify link', async () => {
-    const id = await insertUser('player@example.com', { verified: false });
+    const id = await insertUser('player', { verified: false });
     await app.request(
       `${BASE}/reset/request`,
-      form({ email: 'player@example.com' }),
+      form({ email: 'player@example.invalid' }),
     );
     const { token } = await db()
       .selectFrom('reset')
@@ -493,7 +474,10 @@ describe('reset', () => {
 
     const relogin = await app.request(
       `${BASE}/login`,
-      form({ email: 'player@example.com', password: 'a-brand-new-password' }),
+      form({
+        email: 'player@example.invalid',
+        password: 'a-brand-new-password',
+      }),
     );
     expect(relogin.status).toBe(303);
   });
