@@ -1,4 +1,3 @@
-import { app } from './app';
 import {
   adminEmail,
   basePath,
@@ -10,6 +9,9 @@ import { checkEnvironment } from './env';
 import { startJobs } from './jobs/cron';
 
 checkEnvironment();
+
+// Loading the app parses SITE_URL and IMAGE_URL, so a bad one would crash before the check could name it.
+const { app } = await import('./app');
 
 if (jobsEnabled) {
   startJobs();
