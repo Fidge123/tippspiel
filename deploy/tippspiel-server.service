@@ -15,6 +15,8 @@ Environment=BASE_PATH=/tippspiel
 Environment=BACKUP_DIR=%S/tippspiel/backup
 # The time columns hold Berlin wall-clock time, as the Nest API wrote them.
 Environment=TZ=Europe/Berlin
+# Otherwise Bun serves in development mode, whose error page shows source code.
+Environment=NODE_ENV=production
 ExecStartPre=/usr/local/bin/bun run migrate
 ExecStartPre=/usr/local/bin/bun run build:css
 ExecStart=/usr/local/bin/bun run src/index.tsx
