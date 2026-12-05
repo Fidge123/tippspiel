@@ -1,5 +1,6 @@
 import { sql } from 'kysely';
 import { db } from '../db/kysely';
+import { hasRole } from '../leagues/query';
 
 export type WriteResult =
   | { ok: true }
@@ -8,17 +9,6 @@ export type WriteResult =
 /** Server clock only: nothing about a deadline may come from the client. */
 const now = () => new Date();
 
-async function isMember(leagueId: string, userId: string): Promise<boolean> {
-  const row = await db()
-    .selectFrom('member')
-    .select('userId')
-    .where('leagueId', '=', leagueId)
-    .where('userId', '=', userId)
-    .executeTakeFirst();
-
-  return !!row;
-}
-
 export async function setGameBet(
   userId: string,
   leagueId: string,
@@ -26,7 +16,7 @@ export async function setGameBet(
   winner: 'home' | 'away',
   pointDiff: number,
 ): Promise<WriteResult> {
-  if (!(await isMember(leagueId, userId))) {
+  if (!(await hasRole('member', leagueId, userId))) {
     return { ok: false, reason: 'not-a-member' };
   }
 
@@ -64,7 +54,7 @@ export async function setDoubler(
   weekId: string,
   gameId: string,
 ): Promise<WriteResult> {
-  if (!(await isMember(leagueId, userId))) {
+  if (!(await hasRole('member', leagueId, userId))) {
     return { ok: false, reason: 'not-a-member' };
   }
 

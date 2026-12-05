@@ -1,6 +1,7 @@
 import { type Kysely, sql } from 'kysely';
 import { db } from '../db/kysely';
 import type { Database } from '../db/types';
+import { hasRole } from '../leagues/query';
 import { type DivisionTeam, orderOf, seasonStart } from './query';
 
 export type DivisionResult =
@@ -20,20 +21,6 @@ async function queued<T>(
       await sql`select pg_advisory_xact_lock(hashtext(${key}))`.execute(trx);
       return work(trx);
     });
-}
-
-async function isMember(
-  leagueId: string,
-  userId: string,
-  executor: Executor,
-): Promise<boolean> {
-  const row = await executor
-    .selectFrom('member')
-    .select('userId')
-    .where('leagueId', '=', leagueId)
-    .where('userId', '=', userId)
-    .executeTakeFirst();
-  return !!row;
 }
 
 async function closed(year: number, executor: Executor): Promise<boolean> {
@@ -64,7 +51,7 @@ export async function setDivisionBet(
   teams: string[],
   executor: Executor = db(),
 ): Promise<DivisionResult> {
-  if (!(await isMember(leagueId, userId, executor))) {
+  if (!(await hasRole('member', leagueId, userId, executor))) {
     return { ok: false, reason: 'not-a-member' };
   }
   if (teams.length !== 4 || teams.some((team) => !team)) {
@@ -171,7 +158,7 @@ export async function setChampionBet(
   teamId: string,
 ): Promise<DivisionResult> {
   return queued(`champion:${userId}:${leagueId}:${year}`, async (trx) => {
-    if (!(await isMember(leagueId, userId, trx))) {
+    if (!(await hasRole('member', leagueId, userId, trx))) {
       return { ok: false, reason: 'not-a-member' };
     }
     if (await closed(year, trx)) {

@@ -1,7 +1,8 @@
-import { sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { db } from '../db/kysely';
 import { mergeSettings } from '../db/settings';
+import type { Database } from '../db/types';
 
 export interface LeagueMember {
   id: string;
@@ -15,6 +16,21 @@ export interface LeagueView {
   season: number;
   members: LeagueMember[];
   amAdmin: boolean;
+}
+
+export async function hasRole(
+  role: 'admin' | 'member',
+  leagueId: string,
+  userId: string,
+  executor: Kysely<Database> = db(),
+): Promise<boolean> {
+  const row = await executor
+    .selectFrom(role)
+    .select('userId')
+    .where('leagueId', '=', leagueId)
+    .where('userId', '=', userId)
+    .executeTakeFirst();
+  return !!row;
 }
 
 export async function leaguesOfUser(userId: string): Promise<LeagueView[]> {

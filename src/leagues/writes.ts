@@ -1,5 +1,6 @@
 import { currentSeason } from '../config';
 import { db } from '../db/kysely';
+import { hasRole } from './query';
 
 export type LeagueError =
   | 'not-admin'
@@ -15,26 +16,6 @@ export type LeagueError =
   | 'last-member';
 
 export type LeagueResult = { ok: true } | { ok: false; reason: LeagueError };
-
-async function isAdmin(leagueId: string, userId: string): Promise<boolean> {
-  const row = await db()
-    .selectFrom('admin')
-    .select('userId')
-    .where('leagueId', '=', leagueId)
-    .where('userId', '=', userId)
-    .executeTakeFirst();
-  return !!row;
-}
-
-async function isMember(leagueId: string, userId: string): Promise<boolean> {
-  const row = await db()
-    .selectFrom('member')
-    .select('userId')
-    .where('leagueId', '=', leagueId)
-    .where('userId', '=', userId)
-    .executeTakeFirst();
-  return !!row;
-}
 
 async function countOf(
   table: 'admin' | 'member',
@@ -83,7 +64,7 @@ export async function renameLeague(
   name: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
   if (name.trim().length < 3) {
@@ -104,7 +85,7 @@ export async function deleteLeague(
   leagueId: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
 
@@ -132,7 +113,7 @@ export async function addMember(
   email: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
 
@@ -148,7 +129,7 @@ export async function addMember(
   if (!user.verified) {
     return { ok: false, reason: 'not-verified' };
   }
-  if (await isMember(leagueId, user.id)) {
+  if (await hasRole('member', leagueId, user.id)) {
     return { ok: false, reason: 'already-a-member' };
   }
 
@@ -165,10 +146,10 @@ export async function removeMember(
   userId: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
-  if (!(await isMember(leagueId, userId))) {
+  if (!(await hasRole('member', leagueId, userId))) {
     return { ok: false, reason: 'not-a-member' };
   }
   if ((await countOf('member', leagueId)) < 2) {
@@ -176,7 +157,7 @@ export async function removeMember(
   }
   // A league with no admin is a league nobody can administer, and no way back.
   if (
-    (await isAdmin(leagueId, userId)) &&
+    (await hasRole('admin', leagueId, userId)) &&
     (await countOf('admin', leagueId)) < 2
   ) {
     return { ok: false, reason: 'last-admin' };
@@ -218,13 +199,13 @@ export async function promote(
   userId: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
-  if (await isAdmin(leagueId, userId)) {
+  if (await hasRole('admin', leagueId, userId)) {
     return { ok: false, reason: 'already-admin' };
   }
-  if (!(await isMember(leagueId, userId))) {
+  if (!(await hasRole('member', leagueId, userId))) {
     return { ok: false, reason: 'not-a-member' };
   }
 
@@ -238,10 +219,10 @@ export async function demote(
   userId: string,
   adminId: string,
 ): Promise<LeagueResult> {
-  if (!(await isAdmin(leagueId, adminId))) {
+  if (!(await hasRole('admin', leagueId, adminId))) {
     return { ok: false, reason: 'not-admin' };
   }
-  if (!(await isAdmin(leagueId, userId))) {
+  if (!(await hasRole('admin', leagueId, userId))) {
     return { ok: false, reason: 'not-an-admin' };
   }
   if ((await countOf('admin', leagueId)) < 2) {
