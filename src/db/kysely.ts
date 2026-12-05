@@ -14,10 +14,12 @@ let instance: Kysely<Database> | undefined;
 
 export function db(): Kysely<Database> {
   if (!instance) {
+    const pool = new Pool({ connectionString: databaseUrl, max: 10 });
+    // Without a listener, a connection the server drops while idle ends the process.
+    pool.on('error', (error) => console.error(error));
+
     instance = new Kysely<Database>({
-      dialect: new PostgresDialect({
-        pool: new Pool({ connectionString: databaseUrl, max: 10 }),
-      }),
+      dialect: new PostgresDialect({ pool }),
       log: (event) => {
         if (event.level === 'query') {
           onQuery?.();
