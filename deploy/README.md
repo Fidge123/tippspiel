@@ -181,14 +181,14 @@ gunzip -c /root/tippspiel-<date>.sql.gz | psql -q -v ON_ERROR_STOP=1 "$REHEARSAL
 cd /srv/tippspiel
 sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" bun run migrate
 sudo -u tippspiel bun run build:css
-sudo -E -u tippspiel DATABASE_URL="$REHEARSAL_URL" bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025
+sudo -E -u tippspiel TZ=Europe/Berlin DATABASE_URL="$REHEARSAL_URL" bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025
 sudo -u tippspiel env TZ=Europe/Berlin DATABASE_URL="$REHEARSAL_URL" PORT=5003 SITE_URL=http://localhost:5003 \
   INSECURE_COOKIES=true JOBS_DISABLED=true bun run src/index.tsx
 ```
 
-The backfill line is a dry run of step 6 of the cut over: it prints each finished season's final standings from the recordings in R2 and writes nothing.
+The backfill line is a dry run of step 6 of the cut over: it prints each finished season's final standings from the recordings in R2, with the time each division was recorded, and writes nothing.
 Check one season's seeds against its real final standings.
-A season with no recordings fails with the date of the earliest one; leave it out of step 6, since there is nothing to recover it from.
+A season fails when a division has no recording between the end of its regular season and 20 February; leave it out of step 6, since there is nothing to recover it from.
 
 Without a mail key and without jobs it mails nobody and leaves ESPN alone.
 The local `SITE_URL` lets the CSRF check accept forms sent through the tunnel, and `INSECURE_COOKIES` lets the session cookie work over plain http.
@@ -245,7 +245,7 @@ The Nest API behind `/nfl/api/` has to stop in the same step the new server star
 
    ```
    (set -a; . /etc/tippspiel/server.env; set +a; cd /srv/tippspiel &&
-     sudo -E -u tippspiel bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025 --write)
+     sudo -E -u tippspiel TZ=Europe/Berlin bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025 --write)
    ```
 
    Until then a finished season is scored with the seeds of the newest import, as the Nest API scored it, so past leaderboards can change.
