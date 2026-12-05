@@ -223,7 +223,15 @@ The Nest API behind `/nfl/api/` has to stop in the same step the new server star
 
 1. Take a fresh dump as in "Back up" and check that it restores.
 2. Keep a copy of the nginx site configuration as it is now, because it is the way back.
-3. Stop the Nest API and keep it from starting again on boot. This repository never recorded how it runs, so undo whatever starts it; for a systemd unit that is `systemctl disable --now <unit>`.
+3. Stop the Nest API and keep it from starting again on boot. It runs under pm2 as `tippspiel`:
+
+   ```
+   pm2 stop tippspiel && pm2 save
+   ```
+
+   At boot pm2 starts whatever `pm2 save` last recorded, so without the save a reboot brings the Nest API and its jobs back.
+   Run both as the user pm2 runs under, not as root: root's pm2 is a separate one that does not know the app.
+
 4. Start the new server and check that it answers:
 
    ```
@@ -258,14 +266,14 @@ Bets placed on the new server in the meantime stay.
 
 1. `systemctl disable --now tippspiel-server`, so its jobs stop too.
 2. Restore the nginx configuration saved in step 2 of the cut over, then `nginx -t && systemctl reload nginx`.
-3. Start the Nest API again the way it ran before.
+3. `pm2 start tippspiel && pm2 save`, as the user from step 3 of the cut over.
 
 If the database itself is damaged, restore the dump from step 1 of the cut over into a new database as in "Back up", and point the Nest API at it.
 Bets placed after the dump are lost.
 
 ## Retire the old app
 
-Keep the Nest API's checkout and build, whatever starts it, and the SPA build for one full game week after the cut over, so the way back above stays open.
+Keep the Nest API's checkout and build, its pm2 entry, and the SPA build for one full game week after the cut over, so the way back above stays open.
 
 Then check that nothing still calls the old API, which the cron-driven callers make easy to miss:
 
@@ -274,7 +282,7 @@ zgrep -c '/nfl/api/' /var/log/nginx/access.log*
 ```
 
 Every file that covers the week since the cut over should count `0`; older files still hold the old traffic.
-Remove the old checkout, its build, its start-up entry and the SPA build.
+Run `pm2 delete tippspiel && pm2 save` as the user from step 3 of the cut over, then remove the old checkout, its build and the SPA build.
 
 ## Roll back
 
