@@ -48,10 +48,6 @@ export function doublerToggle(scope: Locator): Locator {
   return scope.locator('label[title="Doppler"]');
 }
 
-export async function openMenu(page: Page): Promise<void> {
-  await page.locator('summary').click();
-}
-
 export async function expectNoScript(page: Page): Promise<void> {
   expect(await page.locator('script').count()).toBe(0);
 }

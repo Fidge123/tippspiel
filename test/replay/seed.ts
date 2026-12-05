@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { Client } from 'pg';
 import { from as copyFrom } from 'pg-copy-streams';
-import { getText, listKeys } from './r2';
+import { getText } from './r2';
 
 const scrypt = promisify(scryptCb);
 
@@ -49,24 +49,6 @@ export function parseCopyBlocks(dump: string): CopyBlock[] {
   }
 
   return blocks;
-}
-
-export async function findBackup(asOf: Date): Promise<string> {
-  const keys = (await listKeys('database_backup'))
-    .filter((key) =>
-      /^database_backup\/\d{4}-\d{2}-\d{2}(-\d+)?\.gz$/.test(key),
-    )
-    .sort();
-  const usable = keys.filter(
-    (key) => new Date(`${key.slice(16, 26)}T00:00:00Z`) <= asOf,
-  );
-  const chosen = usable[usable.length - 1];
-  if (!chosen) {
-    throw new Error(
-      `No database backup at or before ${asOf.toISOString()}. Backups stopped on 2024-03-03 (see issue #39).`,
-    );
-  }
-  return chosen;
 }
 
 // Anonymising shares the connection so no other reader can observe the raw rows.
