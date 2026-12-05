@@ -63,6 +63,10 @@ Until then the Nest API is still running the same scheduled jobs, and with both 
 `ExecStartPre` runs the migrations and regenerates the stylesheet on every start, so a failed migration is a failed start rather than a half-running server, and the only generated file is never stale or committed.
 The application itself runs from the `.ts` and `.tsx` sources, with no build step.
 
+The unit sets `TZ=Europe/Berlin`, the zone the Nest API ran in.
+The time columns carry no time zone, so they hold Berlin wall-clock time, and a process in another zone would read every kickoff and deadline an hour off.
+The commands below that run the app outside the unit set it too.
+
 ## Updating
 
 ```
@@ -89,7 +93,7 @@ It goes through the same `location` block as the rest of the application, so the
 
 ## Scheduled jobs
 
-The five jobs run inside the server process on `Bun.cron`, on the schedules the Nest `@Cron` decorators carried, read in the server's local time zone.
+The five jobs run inside the server process on `Bun.cron`, on the schedules the Nest `@Cron` decorators carried, read in Berlin time.
 
 | Job                  | Runs                    | What it does                                   |
 | -------------------- | ----------------------- | ---------------------------------------------- |
@@ -110,7 +114,7 @@ Only root can read `server.env`, so root reads it and `sudo -E` hands it to the 
 
 ```
 (set -a; . /etc/tippspiel/server.env; set +a; cd /srv/tippspiel &&
-  sudo -E -u tippspiel BACKUP_DIR=/var/lib/tippspiel/backup bun run src/jobs/cli.ts update-games)
+  sudo -E -u tippspiel TZ=Europe/Berlin BACKUP_DIR=/var/lib/tippspiel/backup bun run src/jobs/cli.ts update-games)
 ```
 
 Read what they did with `journalctl -u tippspiel-server -f`; each run logs its name and duration.
@@ -171,7 +175,7 @@ cd /srv/tippspiel
 sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" bun run migrate
 sudo -u tippspiel bun run build:css
 sudo -E -u tippspiel DATABASE_URL="$REHEARSAL_URL" bun run scripts/backfill-team-seasons.ts 2022 2023 2024 2025
-sudo -u tippspiel env DATABASE_URL="$REHEARSAL_URL" PORT=5003 SITE_URL=http://localhost:5003 \
+sudo -u tippspiel env TZ=Europe/Berlin DATABASE_URL="$REHEARSAL_URL" PORT=5003 SITE_URL=http://localhost:5003 \
   INSECURE_COOKIES=true JOBS_DISABLED=true bun run src/index.tsx
 ```
 
@@ -188,10 +192,21 @@ Then check that:
 - your account logs in with its existing password;
 - the leaderboard of each of your leagues matches the live site;
 - this week's bets are there, and a changed bet saves;
+- this week's kickoff times match the live site;
 - the division page shows your picks;
 - the leagues page lists your leagues and their members.
 
 Stop the server with Ctrl-C and run `sudo -u postgres dropdb tippspiel_rehearsal`.
+
+The rehearsal runs without jobs, so check separately that ESPN answers the header `src/jobs/espn.ts` sends:
+
+```
+curl -s -o /dev/null -w '%{http_code}\n' -A 'tippspiel (+https://nfl-tippspiel.de)' \
+  'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard'
+```
+
+It must print `200`.
+A `403` means every import would fail, so scores would stop updating and each failed request would mail the admin.
 
 ## Cut over
 
