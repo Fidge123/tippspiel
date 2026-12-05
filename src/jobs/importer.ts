@@ -3,19 +3,18 @@ import { currentSeason } from '../config';
 import {
   BASE_URL,
   fetchEspn,
-  findStat,
   getWinner,
-  logoFile,
   loadGroups,
   loadScoreboard,
   notify,
+  teamState,
   type WeekKey,
 } from './espn';
 import type { EspnEvent, Team } from './espn.types';
 import { recordToFile } from './record';
 
-export const regularSeason = { seasonType: 2, weeks: 18 };
-export const postSeason = { seasonType: 3, weeks: [1, 2, 3, 5] };
+const regularSeason = { seasonType: 2, weeks: 18 };
+const postSeason = { seasonType: 3, weeks: [1, 2, 3, 5] };
 
 async function upsertDivision(name: string): Promise<void> {
   await db()
@@ -30,21 +29,7 @@ async function upsertTeam(
   divisionName: string,
   year: number,
 ): Promise<void> {
-  const state = {
-    logo: logoFile(team),
-    abbreviation: team.abbreviation,
-    shortName: team.shortDisplayName,
-    name: team.displayName,
-    playoffSeed: findStat(team, 'playoffSeed'),
-    wins: findStat(team, 'wins'),
-    losses: findStat(team, 'losses'),
-    ties: findStat(team, 'ties'),
-    pointsFor: findStat(team, 'pointsFor'),
-    pointsAgainst: findStat(team, 'pointsAgainst'),
-    streak: findStat(team, 'streak'),
-    color1: team.color,
-    color2: team.alternateColor,
-  };
+  const state = teamState(team);
 
   await db()
     .insertInto('team')
@@ -103,33 +88,27 @@ export async function importTeamsOfDivision(
 }
 
 export async function importWeek(key: WeekKey): Promise<void> {
-  let response: Awaited<ReturnType<typeof loadScoreboard>>;
-  try {
-    response = await loadScoreboard(key);
-  } catch (error) {
-    console.error((error as Error)?.message ?? error);
+  const response = await loadScoreboard(key).catch((error: Error) => {
+    console.error(error.message);
+  });
+  if (!response) {
     return;
   }
 
-  await recordToFile(
-    `scoreboard-${key.year}-${key.seasontype}-${key.week}`,
-    response,
-  );
+  const weekId = `${key.year}-${key.seasontype}-${key.week}`;
+  await recordToFile(`scoreboard-${weekId}`, response);
 
   const calendar =
     response.leagues[0]?.calendar[key.seasontype - 1]?.entries[key.week - 1];
   if (!calendar) {
     throw new Error(
-      `ESPN's scoreboard for ${key.year}-${key.seasontype}-${key.week} carries no calendar entry for that week`,
+      `ESPN's scoreboard for ${weekId} carries no calendar entry for that week`,
     );
   }
-  const weekId = `${key.year}-${key.seasontype}-${key.week}`;
 
   const week = {
     id: weekId,
-    year: key.year,
-    seasontype: key.seasontype,
-    week: key.week,
+    ...key,
     start: new Date(calendar.startDate),
     end: new Date(calendar.endDate),
     label: calendar.label,
@@ -215,14 +194,11 @@ export async function updateGames(): Promise<void> {
   const now = new Date();
   const fourHoursAgo = new Date(now.getTime() - 4 * 60 * 60 * 1000);
 
-  const rows = await db()
+  const weeks = await db()
     .selectFrom('game')
     .innerJoin('week', 'week.id', 'game.weekId')
-    .select([
-      'week.year as year',
-      'week.seasontype as seasontype',
-      'week.week as week',
-    ])
+    .select(['week.year', 'week.seasontype', 'week.week'])
+    .distinct()
     .where((eb) =>
       eb.or([
         eb.and([
@@ -234,13 +210,7 @@ export async function updateGames(): Promise<void> {
     )
     .execute();
 
-  const seen = new Set<string>();
-  for (const row of rows) {
-    const id = `${row.year}-${row.seasontype}-${row.week}`;
-    if (seen.has(id)) {
-      continue;
-    }
-    seen.add(id);
-    await importWeek(row);
+  for (const week of weeks) {
+    await importWeek(week);
   }
 }

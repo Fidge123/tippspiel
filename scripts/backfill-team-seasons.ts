@@ -1,7 +1,7 @@
 import type { Insertable } from 'kysely';
 import { closeDatabase, db } from '../src/db/kysely';
 import type { TeamSeasonTable } from '../src/db/types';
-import { findStat, logoFile } from '../src/jobs/espn';
+import { teamState } from '../src/jobs/espn';
 import type { Team } from '../src/jobs/espn.types';
 import { type Snapshot, snapshotsOf } from '../test/replay/corpus';
 import { getJSON, missingCredentials } from '../test/replay/r2';
@@ -89,20 +89,8 @@ async function main(): Promise<void> {
         const row = {
           teamId: team.uid,
           year,
-          logo: logoFile(team),
-          abbreviation: team.abbreviation,
-          shortName: team.shortDisplayName,
-          name: team.displayName,
           divisionName: division.replace(/^teams-/, ''),
-          playoffSeed: findStat(team, 'playoffSeed'),
-          wins: findStat(team, 'wins'),
-          losses: findStat(team, 'losses'),
-          ties: findStat(team, 'ties'),
-          pointsFor: findStat(team, 'pointsFor'),
-          pointsAgainst: findStat(team, 'pointsAgainst'),
-          streak: findStat(team, 'streak'),
-          color1: team.color,
-          color2: team.alternateColor,
+          ...teamState(team),
         };
 
         console.log(
