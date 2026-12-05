@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
 import { requireUser, type Variables } from '../auth/middleware';
 import { buildLeaderboard } from '../leaderboard/build';
+import { divisions as divisionsIn } from '../division/query';
 import {
   anonymousBets,
-  divisionsWithTeams,
   leaguesOf,
   seasonSchedule,
   seasonTeams,
@@ -39,7 +39,7 @@ leaderboard.get('/leaderboard', requireUser, async (c) => {
   const [weeks, teams, divisions, anonymous] = await Promise.all([
     seasonSchedule(season),
     seasonTeams(season),
-    divisionsWithTeams(season),
+    divisionsIn(season),
     anonymousBets(league.id, season),
   ]);
 

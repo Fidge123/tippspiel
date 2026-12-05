@@ -1,5 +1,6 @@
 import { type Kysely, sql } from 'kysely';
 import { db } from '../db/kysely';
+import { teamsIn } from '../db/teams';
 import type { Database } from '../db/types';
 import { hasRole } from '../leagues/query';
 import { type DivisionTeam, orderOf, seasonStart } from './query';
@@ -66,23 +67,10 @@ export async function setDivisionBet(
   }
 
   const belong = await executor
-    .selectFrom('team')
-    .leftJoin('team_season', (join) =>
-      join
-        .onRef('team_season.teamId', '=', 'team.id')
-        .on('team_season.year', '=', year),
-    )
-    .select('team.id as id')
-    .where('team.id', 'in', teams)
-    .where((eb) =>
-      eb.or([
-        eb('team_season.divisionName', '=', division),
-        eb.and([
-          eb('team_season.divisionName', 'is', null),
-          eb('team.divisionName', '=', division),
-        ]),
-      ]),
-    )
+    .selectFrom(teamsIn(year))
+    .select('id')
+    .where('id', 'in', teams)
+    .where('divisionName', '=', division)
     .execute();
 
   if (belong.length !== 4) {

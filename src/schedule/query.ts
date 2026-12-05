@@ -1,5 +1,6 @@
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
 import { db } from '../db/kysely';
+import { teamsIn } from '../db/teams';
 
 export const IN_PROGRESS = [
   'STATUS_IN_PROGRESS',
@@ -58,34 +59,11 @@ export interface ScheduleWeekView {
   doublerGameId: string | null;
 }
 
-/** Records come from team_season for the year on screen, not today's. */
 export async function teamsForSeason(
   year: number,
 ): Promise<Map<string, TeamView>> {
-  const rows = await db()
-    .selectFrom('team')
-    .leftJoin('team_season', (join) =>
-      join
-        .onRef('team_season.teamId', '=', 'team.id')
-        .on('team_season.year', '=', year),
-    )
-    .select((eb) => [
-      'team.id as id',
-      eb.fn.coalesce('team_season.name', 'team.name').as('name'),
-      eb.fn.coalesce('team_season.shortName', 'team.shortName').as('shortName'),
-      eb.fn
-        .coalesce('team_season.abbreviation', 'team.abbreviation')
-        .as('abbreviation'),
-      eb.fn.coalesce('team_season.logo', 'team.logo').as('logo'),
-      eb.fn.coalesce('team_season.color1', 'team.color1').as('color1'),
-      eb.fn.coalesce('team_season.color2', 'team.color2').as('color2'),
-      eb.fn.coalesce('team_season.wins', 'team.wins').as('wins'),
-      eb.fn.coalesce('team_season.losses', 'team.losses').as('losses'),
-      eb.fn.coalesce('team_season.ties', 'team.ties').as('ties'),
-    ])
-    .execute();
-
-  return new Map(rows.map((row) => [row.id, row as TeamView]));
+  const rows = await db().selectFrom(teamsIn(year)).selectAll().execute();
+  return new Map(rows.map((row) => [row.id, row]));
 }
 
 export async function scheduleFor(

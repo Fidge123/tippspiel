@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
 import { db } from '../db/kysely';
+import { teamsIn } from '../db/teams';
 import type { Database } from '../db/types';
 
 export interface DivisionTeam {
@@ -76,53 +77,16 @@ export async function myChampionBet(
 export async function divisions(
   year: number,
 ): Promise<{ name: string; teams: DivisionTeam[] }[]> {
-  const teams = await db()
-    .selectFrom('team')
-    .leftJoin('team_season', (join) =>
-      join
-        .onRef('team_season.teamId', '=', 'team.id')
-        .on('team_season.year', '=', year),
-    )
-    .select((eb) => [
-      'team.id as id',
-      eb.fn.coalesce('team_season.name', 'team.name').as('name'),
-      eb.fn.coalesce('team_season.shortName', 'team.shortName').as('shortName'),
-      eb.fn
-        .coalesce('team_season.abbreviation', 'team.abbreviation')
-        .as('abbreviation'),
-      eb.fn.coalesce('team_season.logo', 'team.logo').as('logo'),
-      eb.fn.coalesce('team_season.wins', 'team.wins').as('wins'),
-      eb.fn.coalesce('team_season.losses', 'team.losses').as('losses'),
-      eb.fn.coalesce('team_season.ties', 'team.ties').as('ties'),
-      eb.fn
-        .coalesce('team_season.playoffSeed', 'team.playoffSeed')
-        .as('playoffSeed'),
-      eb.fn
-        .coalesce('team_season.divisionName', 'team.divisionName')
-        .as('divisionName'),
-      eb.fn.coalesce('team_season.color1', 'team.color1').as('color1'),
-      eb.fn.coalesce('team_season.color2', 'team.color2').as('color2'),
-    ])
-    .execute();
+  const teams = await db().selectFrom(teamsIn(year)).selectAll().execute();
+  const seed = (team: DivisionTeam) =>
+    team.playoffSeed ?? Number.POSITIVE_INFINITY;
 
-  const byDivision = new Map<string, DivisionTeam[]>();
-  for (const team of teams) {
-    if (!team.divisionName) {
-      continue;
-    }
-    const list = byDivision.get(team.divisionName) ?? [];
-    list.push(team as DivisionTeam);
-    byDivision.set(team.divisionName, list);
-  }
-
-  return [...byDivision.entries()]
+  return [...Map.groupBy(teams, (team) => team.divisionName ?? '')]
+    .filter(([name]) => name)
     .map(([name, list]) => ({
       name,
       teams: list.sort(
-        (a, b) =>
-          (a.playoffSeed ?? Number.POSITIVE_INFINITY) -
-            (b.playoffSeed ?? Number.POSITIVE_INFINITY) ||
-          a.name.localeCompare(b.name),
+        (a, b) => seed(a) - seed(b) || a.name.localeCompare(b.name),
       ),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

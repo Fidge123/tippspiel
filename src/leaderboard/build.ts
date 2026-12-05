@@ -67,17 +67,11 @@ export async function buildLeaderboard(
   ]);
 
   const entries = rows.map((row) => {
-    const doubled = new Set(
-      row.bets.filter((bet) => bet.doubled).map((bet) => bet.gameId),
-    );
-    const own = new Map(row.bets.map((bet) => [bet.gameId, bet]));
+    const doubled = new Set(row.doubled.map((doubler) => doubler.gameId));
+    const own = new Map(row.bets.map(({ gameId, ...bet }) => [gameId, bet]));
 
     const bets = games.map((game) => {
-      const mine = own.get(game.id);
-      const bet =
-        mine?.betId && mine.winner !== null && mine.pointDiff !== null
-          ? { id: mine.betId, pointDiff: mine.pointDiff, winner: mine.winner }
-          : undefined;
+      const bet = own.get(game.id);
 
       return {
         game: game.id,

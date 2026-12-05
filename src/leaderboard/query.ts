@@ -1,5 +1,6 @@
 import { jsonArrayFrom, jsonObjectFrom } from 'kysely/helpers/postgres';
 import { db } from '../db/kysely';
+import { teamsIn } from '../db/teams';
 
 export interface LeaderboardTeam {
   id: string;
@@ -13,13 +14,8 @@ export interface LeaderboardTeam {
 export interface LeaderboardRow {
   id: string;
   name: string;
-  bets: {
-    gameId: string;
-    betId: string | null;
-    winner: string | null;
-    pointDiff: number | null;
-    doubled: boolean;
-  }[];
+  bets: { gameId: string; id: string; winner: string; pointDiff: number }[];
+  doubled: { gameId: string }[];
   divBets: {
     name: string | null;
     first: LeaderboardTeam | null;
@@ -38,35 +34,21 @@ export interface LeaderboardGame {
 }
 
 const teamColumns = [
-  'team.id as id',
-  'team.abbreviation as abbreviation',
-  'team.name as name',
-  'team.shortName as shortName',
-  'team.logo as logo',
+  'id',
+  'abbreviation',
+  'name',
+  'shortName',
+  'logo',
+  'playoffSeed',
 ] as const;
 
-/** Seeds come from team_season for the bet's year, so the next import cannot rescore it. */
-function pick(
-  column: 'firstId' | 'secondId' | 'thirdId' | 'fourthId',
-  year: number,
-) {
-  return (eb: any) =>
-    jsonObjectFrom(
-      eb
-        .selectFrom('team')
-        .leftJoin('team_season', (join: any) =>
-          join
-            .onRef('team_season.teamId', '=', 'team.id')
-            .on('team_season.year', '=', year),
-        )
-        .select([
-          ...teamColumns,
-          eb.fn
-            .coalesce('team_season.playoffSeed', 'team.playoffSeed')
-            .as('playoffSeed'),
-        ])
-        .whereRef('team.id', '=', `divisionBet.${column}`),
-    );
+function pick(eb: any, year: number, teamId: string) {
+  return jsonObjectFrom(
+    eb
+      .selectFrom(teamsIn(year))
+      .select(teamColumns)
+      .whereRef('seasonTeam.id', '=', teamId),
+  );
 }
 
 export async function leaderboardRows(
@@ -81,54 +63,21 @@ export async function leaderboardRows(
     .select((eb) => [
       'user.id as id',
       'user.name as name',
+      // Only the season's finished games look these up, so other bets are never scored.
       jsonArrayFrom(
         eb
-          .selectFrom('game')
-          .innerJoin('week', 'week.id', 'game.weekId')
-          .where('week.year', '=', year)
-          .where('game.status', '=', 'STATUS_FINAL')
-          .where((inner) =>
-            inner.exists(
-              inner
-                .selectFrom('bet')
-                .whereRef('bet.gameId', '=', 'game.id')
-                .where('bet.leagueId', '=', leagueId),
-            ),
-          )
-          .select((game) => [
-            'game.id as gameId',
-            game
-              .selectFrom('bet')
-              .select('bet.id')
-              .whereRef('bet.gameId', '=', 'game.id')
-              .whereRef('bet.userId', '=', 'user.id')
-              .where('bet.leagueId', '=', leagueId)
-              .as('betId'),
-            game
-              .selectFrom('bet')
-              .select('bet.winner')
-              .whereRef('bet.gameId', '=', 'game.id')
-              .whereRef('bet.userId', '=', 'user.id')
-              .where('bet.leagueId', '=', leagueId)
-              .as('winner'),
-            game
-              .selectFrom('bet')
-              .select('bet.pointDiff')
-              .whereRef('bet.gameId', '=', 'game.id')
-              .whereRef('bet.userId', '=', 'user.id')
-              .where('bet.leagueId', '=', leagueId)
-              .as('pointDiff'),
-            game
-              .exists(
-                game
-                  .selectFrom('betDoubler')
-                  .whereRef('betDoubler.gameId', '=', 'game.id')
-                  .whereRef('betDoubler.userId', '=', 'user.id')
-                  .where('betDoubler.leagueId', '=', leagueId),
-              )
-              .as('doubled'),
-          ]),
+          .selectFrom('bet')
+          .select(['bet.gameId', 'bet.id', 'bet.winner', 'bet.pointDiff'])
+          .whereRef('bet.userId', '=', 'user.id')
+          .where('bet.leagueId', '=', leagueId),
       ).as('bets'),
+      jsonArrayFrom(
+        eb
+          .selectFrom('betDoubler')
+          .select('betDoubler.gameId')
+          .whereRef('betDoubler.userId', '=', 'user.id')
+          .where('betDoubler.leagueId', '=', leagueId),
+      ).as('doubled'),
       jsonArrayFrom(
         eb
           .selectFrom('divisionBet')
@@ -137,10 +86,10 @@ export async function leaderboardRows(
           .whereRef('divisionBet.userId', '=', 'user.id')
           .select((bet) => [
             'divisionBet.divisionName as name',
-            pick('firstId', year)(bet).as('first'),
-            pick('secondId', year)(bet).as('second'),
-            pick('thirdId', year)(bet).as('third'),
-            pick('fourthId', year)(bet).as('fourth'),
+            pick(bet, year, 'divisionBet.firstId').as('first'),
+            pick(bet, year, 'divisionBet.secondId').as('second'),
+            pick(bet, year, 'divisionBet.thirdId').as('third'),
+            pick(bet, year, 'divisionBet.fourthId').as('fourth'),
           ]),
       ).as('divBets'),
       jsonObjectFrom(
@@ -149,14 +98,7 @@ export async function leaderboardRows(
           .where('superbowlBet.leagueId', '=', leagueId)
           .where('superbowlBet.year', '=', year)
           .whereRef('superbowlBet.userId', '=', 'user.id')
-          .select((bet) => [
-            jsonObjectFrom(
-              bet
-                .selectFrom('team')
-                .select([...teamColumns, 'team.playoffSeed as playoffSeed'])
-                .whereRef('team.id', '=', 'superbowlBet.teamId'),
-            ).as('team'),
-          ]),
+          .select((bet) => [pick(bet, year, 'superbowlBet.teamId').as('team')]),
       ).as('sbBet'),
     ])
     .execute();
@@ -202,29 +144,15 @@ export async function finishedGames(
     .execute() as Promise<LeaderboardGame[]>;
 }
 
-export async function currentWeek(): Promise<{
-  year: number;
-  seasontype: number;
-  week: number;
-}> {
-  const week = await db()
-    .selectFrom('week')
-    .select(['year', 'seasontype', 'week'])
-    .where('end', '>', new Date())
-    .orderBy('end', 'asc')
-    .executeTakeFirst();
-
-  if (week) {
-    return week;
-  }
-
-  const last = await db()
-    .selectFrom('week')
-    .select(['year', 'seasontype', 'week'])
-    .orderBy('end', 'desc')
-    .executeTakeFirstOrThrow();
-
-  return last;
+export async function currentWeek() {
+  const weeks = db().selectFrom('week').select(['year', 'seasontype', 'week']);
+  return (
+    (await weeks
+      .where('end', '>', new Date())
+      .orderBy('end', 'asc')
+      .executeTakeFirst()) ??
+    (await weeks.orderBy('end', 'desc').executeTakeFirstOrThrow())
+  );
 }
 
 export async function seasonChampion(
@@ -251,15 +179,8 @@ export async function seasonChampion(
 
   return (
     (await db()
-      .selectFrom('team')
-      .select([
-        'id',
-        'abbreviation',
-        'name',
-        'shortName',
-        'logo',
-        'playoffSeed',
-      ])
+      .selectFrom(teamsIn(year))
+      .select(teamColumns)
       .where('id', '=', teamId)
       .executeTakeFirst()) ?? null
   );
@@ -340,24 +261,10 @@ export async function seasonSchedule(year: number): Promise<ScheduleWeek[]> {
 
 export async function seasonTeams(year: number): Promise<LeaderboardTeam[]> {
   return db()
-    .selectFrom('team')
-    .leftJoin('team_season', (join) =>
-      join
-        .onRef('team_season.teamId', '=', 'team.id')
-        .on('team_season.year', '=', year),
-    )
-    .select((eb) => [
-      'team.id as id',
-      'team.abbreviation as abbreviation',
-      'team.name as name',
-      'team.shortName as shortName',
-      'team.logo as logo',
-      eb.fn
-        .coalesce('team_season.playoffSeed', 'team.playoffSeed')
-        .as('playoffSeed'),
-    ])
-    .orderBy('team.abbreviation', 'asc')
-    .execute() as Promise<LeaderboardTeam[]>;
+    .selectFrom(teamsIn(year))
+    .select(teamColumns)
+    .orderBy('abbreviation', 'asc')
+    .execute();
 }
 
 /** Counts only, never attributed, which is why the reveal rules do not apply. */
@@ -389,51 +296,4 @@ export async function anonymousBets(
   ]);
 
   return { division, sb };
-}
-
-export async function divisionsWithTeams(
-  year: number,
-): Promise<{ name: string; teams: LeaderboardTeam[] }[]> {
-  const teams = await db()
-    .selectFrom('team')
-    .leftJoin('team_season', (join) =>
-      join
-        .onRef('team_season.teamId', '=', 'team.id')
-        .on('team_season.year', '=', year),
-    )
-    .select((eb) => [
-      'team.id as id',
-      'team.abbreviation as abbreviation',
-      'team.name as name',
-      'team.shortName as shortName',
-      'team.logo as logo',
-      eb.fn
-        .coalesce('team_season.divisionName', 'team.divisionName')
-        .as('divisionName'),
-      eb.fn
-        .coalesce('team_season.playoffSeed', 'team.playoffSeed')
-        .as('playoffSeed'),
-    ])
-    .execute();
-
-  const byDivision = new Map<string, LeaderboardTeam[]>();
-  for (const team of teams) {
-    if (!team.divisionName) {
-      continue;
-    }
-    const list = byDivision.get(team.divisionName) ?? [];
-    list.push(team as LeaderboardTeam);
-    byDivision.set(team.divisionName, list);
-  }
-
-  return [...byDivision.entries()]
-    .map(([name, list]) => ({
-      name,
-      teams: list.sort(
-        (a, b) =>
-          (a.playoffSeed ?? Number.POSITIVE_INFINITY) -
-          (b.playoffSeed ?? Number.POSITIVE_INFINITY),
-      ),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
 }
