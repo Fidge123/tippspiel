@@ -1,0 +1,238 @@
+@import 'tailwindcss';
+
+@source '../src';
+
+/* The namespace is reset, so sm and md replace the defaults instead of extending them. */
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-sm: 448px;
+  --breakpoint-md: 720px;
+
+  --container-21r: 21rem;
+  --container-23r: 23rem;
+  --container-27r: 27rem;
+  --container-39r: 39rem;
+}
+
+/* Not grid-cols-*: the built-in numeric grid-cols-<n> wins and means n equal columns. */
+@utility grid-fill-23 {
+  grid-template-columns: repeat(auto-fill, minmax(23rem, 1fr));
+}
+@utility grid-fill-27 {
+  grid-template-columns: repeat(auto-fill, minmax(27rem, 1fr));
+}
+@utility grid-fill-45 {
+  grid-template-columns: repeat(auto-fill, minmax(45rem, 1fr));
+}
+@utility h-content {
+  height: calc(100vh - 3rem);
+}
+
+@layer base {
+  /* Tailwind's default border colour is currentColor, the design expects gray-200. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  /* Tailwind's preflight leaves buttons with the default cursor. */
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html {
+    @apply dark:bg-gray-800;
+  }
+
+  button,
+  [type='submit'],
+  .button {
+    @apply border border-black rounded;
+    @apply h-8 bg-white dark:bg-gray-600 dark:text-gray-100;
+    @apply text-sm px-1.5;
+    @apply disabled:pointer-events-none;
+  }
+
+  table {
+    @apply bg-white border border-collapse shadow-xs border-slate-400 dark:border-slate-500 dark:bg-slate-800;
+  }
+
+  thead,
+  .thead {
+    @apply bg-slate-50 dark:bg-slate-700;
+  }
+
+  th {
+    @apply p-2 font-semibold text-center border first:text-left border-slate-300 dark:border-slate-600 text-slate-900 dark:text-slate-200;
+  }
+
+  td {
+    @apply p-2 font-normal text-center border first:text-left border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-300;
+  }
+
+  input,
+  select {
+    @apply text-black border dark:bg-gray-300;
+  }
+}
+
+.stat-grid-3 {
+  grid-template-columns: 4fr 1fr 2fr;
+}
+
+.stat-grid-4 {
+  grid-template-columns: 4fr 1fr 2fr 2fr;
+}
+
+/* A label around a radio, so it restates the button look. */
+.team {
+  @apply inline-block cursor-pointer rounded bg-white text-center;
+  @apply py-1.5 px-2 h-10 w-28 sm:w-36 md:w-60;
+  @apply text-base truncate outline-none;
+  @apply shadow-none;
+  @apply border-2 dark:bg-gray-500;
+  border-color: var(--team-color-1, #000);
+}
+
+.team:has(input:checked) {
+  @apply font-semibold text-gray-50;
+  border-color: var(--team-color-2, #000);
+  background-color: color-mix(
+    in srgb,
+    var(--team-color-1, var(--color-gray-500)) 67%,
+    transparent
+  );
+}
+
+.team:has(input:focus-visible),
+.doubler:has(input:focus-visible) {
+  @apply outline-2 outline-offset-2 outline-blue-500;
+}
+
+.doubler {
+  @apply inline-flex items-center cursor-pointer border border-black rounded;
+  @apply h-8 px-1.5 bg-white dark:bg-gray-600 dark:text-gray-100;
+}
+
+.team-l {
+  @apply my-1 py-1.5 pl-2 pr-1 h-10 w-21r;
+  @apply text-base truncate outline-none;
+  @apply shadow-none;
+  @apply border-2 dark:bg-gray-500;
+  border-color: var(--team-color-1, #000);
+}
+
+.team-l:disabled {
+  @apply bg-gray-100 opacity-70 dark:bg-gray-700 dark:opacity-80;
+}
+
+.team-l.picked,
+.team-l.picked:disabled {
+  @apply text-gray-50 opacity-100;
+  border-color: var(--team-color-2, #000);
+  background-color: color-mix(
+    in srgb,
+    var(--team-color-1, var(--color-gray-500)) 67%,
+    transparent
+  );
+}
+
+.arrow {
+  @apply p-0 text-xl bg-transparent border-0 disabled:opacity-50;
+}
+
+.button {
+  @apply inline-flex items-center cursor-pointer list-none;
+}
+
+summary.list-none::-webkit-details-marker,
+summary.button::-webkit-details-marker {
+  display: none;
+}
+
+/* A stake needs a team first, and without a script the field can only be made unclickable, not disabled. */
+.matchup:not(:has(input[name^='winner-']:checked)) .stake:enabled {
+  @apply opacity-50 pointer-events-none;
+}
+
+.stake:user-valid {
+  @apply text-yellow-600;
+}
+
+.stake:user-invalid {
+  @apply border-red-600;
+}
+
+.matchup .stats {
+  display: none;
+}
+
+.matchup:has(.details-toggle input:checked) .stats {
+  display: block;
+}
+
+.chevron {
+  rotate: 45deg;
+  transition: rotate 200ms;
+}
+
+.details-toggle:has(input:checked) .chevron {
+  rotate: -135deg;
+}
+
+.details-toggle:has(input:focus-visible) {
+  @apply outline-2 outline-blue-500;
+}
+
+.unsaved-note {
+  @apply hidden text-sm text-yellow-700 dark:text-yellow-400;
+}
+
+/*
+ * A radio picked since the page loaded has no checked attribute, and :user-valid marks an edited field.
+ * Separate rules, because a browser without :user-valid drops every selector in a list that uses it.
+ */
+.week:has(input[type='radio']:checked:not([checked]), [data-unsaved])
+  .unsaved-note {
+  @apply inline;
+}
+
+.week:has(.stake:user-valid, .stake:user-invalid) .unsaved-note {
+  @apply inline;
+}
+
+.week:has(input[type='radio']:checked:not([checked]), [data-unsaved])
+  .week-actions {
+  @apply sticky bottom-0 py-2 bg-white dark:bg-gray-800;
+}
+
+.week:has(.stake:user-valid, .stake:user-invalid) .week-actions {
+  @apply sticky bottom-0 py-2 bg-white dark:bg-gray-800;
+}
+
+.league-row:not(:has(details[open])) .admin-only {
+  display: none;
+}
+
+/* A picked team keeps its colour when the game has started. */
+.team:has(input:disabled) {
+  @apply opacity-50 dark:opacity-70 pointer-events-none;
+}
+
+.team:has(input:disabled:not(:checked)) {
+  @apply bg-gray-100 dark:bg-gray-600;
+}
+
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'] {
+  -moz-appearance: textfield;
+}

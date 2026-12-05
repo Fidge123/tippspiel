@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -11,8 +11,8 @@
       "!**/build",
       "!**/dist",
       "!**/node_modules",
-      "!**/yarn.lock",
-      "!backend/src/templates",
+      "!**/bun.lock",
+      "!src/email/templates",
       "!**/*.css"
     ]
   },
@@ -25,9 +25,6 @@
   "javascript": {
     "formatter": {
       "quoteStyle": "single"
-    },
-    "parser": {
-      "unsafeParameterDecoratorsEnabled": true
     }
   },
   "linter": {
@@ -58,17 +55,5 @@
         "organizeImports": "off"
       }
     }
-  },
-  "overrides": [
-    {
-      "includes": ["backend/**"],
-      "linter": {
-        "rules": {
-          "style": {
-            "useImportType": "off"
-          }
-        }
-      }
-    }
-  ]
+  }
 }
