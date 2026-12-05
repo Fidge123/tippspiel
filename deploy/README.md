@@ -81,7 +81,7 @@ sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 
-The third line reinstalls Bun only when the pull changed `.bun-version`.
+The `[` line reinstalls Bun only when the pull changed `.bun-version`.
 
 Run `bun ci` instead of `bun run deploy` when you need the test tooling on the box, and `bun run deploy` again afterwards to get back to the runtime set.
 
@@ -289,7 +289,7 @@ sudo -u tippspiel bun run deploy
 systemctl restart tippspiel-server
 ```
 
-If the change being rolled back was a Bun upgrade, the third line is what undoes it.
+If the change being rolled back was a Bun upgrade, the `[` line is what undoes it.
 That leaves the checkout on no branch, so `git pull` fails until `sudo -u tippspiel git checkout master` puts it back.
 
 Rehearse this against the live site once, and record here how long it actually took.
