@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-type Template =
+export type Template =
   | 'betReminder'
   | 'requestFailed'
   | 'newUserAlert'
